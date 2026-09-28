@@ -31,6 +31,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastRoundToInt
+import kotlin.math.roundToInt
 
 data class ChapterInfo(
     val pagecount: Int,
@@ -40,29 +41,43 @@ data class ChapterInfo(
 @Preview
 @Composable
 fun BottomBarPreview() {
-    var currentPage by remember { mutableIntStateOf(5) }
+    var currentPosition by remember { mutableIntStateOf(5) }
+
     BottomBar(
-        listOf(
+        chapters = listOf(
             ChapterInfo(10, "Beginning"),
             ChapterInfo(20, "Middle"),
             ChapterInfo(50, "Convoluted End"),
         ),
-        currentPage,
-        80,
-    ) { currentPage = it }
+        currentPosition = currentPosition,
+        totalPositions = 80,
+    ) {
+        currentPosition = it
+    }
 }
 
-//@Preview
 @Composable
 fun BottomBar(
     chapters: List<ChapterInfo>,
-    currentPage: Int,
-    totalPage: Int,
-    onSliderEvent: (page: Int) -> Unit
+    currentPosition: Int,
+    totalPositions: Int,
+    onSliderEvent: (position: Int) -> Unit
 ) {
-    val current by remember {mutableFloatStateOf(currentPage.toFloat() / totalPage.toFloat())}
-    val totalChapterPage = chapters.sumOf { it.pagecount }
-    val breakpoints = chapters.map { it.pagecount.toFloat() / totalChapterPage }.toFloatArray()
+    val currentProgress =
+        if (totalPositions > 0)
+            currentPosition.toFloat() / totalPositions.toFloat()
+        else
+            0f
+
+    val totalChapterPositions = chapters.sumOf { it.pagecount }
+
+    val breakpoints = chapters
+        .dropLast(1)
+        .runningFold(0f) { acc, chapter ->
+            acc + chapter.pagecount.toFloat() / totalChapterPositions
+        }
+        .drop(1)
+        .toFloatArray()
 
     Column(
         modifier = Modifier
@@ -76,24 +91,50 @@ fun BottomBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Chapter")
+            Text(findCurrentChapter(chapters, currentPosition))
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("pg. 10", modifier = Modifier.scale(0.8f))
-                Text("10/120")
+                Text(
+                    "pos. ${currentPosition + 1}",
+                    modifier = Modifier.scale(0.8f)
+                )
+
+                Text("${currentPosition + 1}/$totalPositions")
             }
         }
+
         BreakpointSlider(
             breakpoints = breakpoints,
-            value = current,
-            onValueChange = {
-                val pageTarget = (totalPage * it).fastRoundToInt()
-                onSliderEvent(pageTarget)
+            value = currentProgress,
+            onValueChange = { fraction ->
+                val targetPosition =
+                    (fraction * (totalPositions - 1))
+                        .roundToInt()
+
+                onSliderEvent(targetPosition)
             }
         )
     }
+}
+
+private fun findCurrentChapter(
+    chapters: List<ChapterInfo>,
+    position: Int
+): String {
+    var accumulated = 0
+
+    for (chapter in chapters) {
+        accumulated += chapter.pagecount
+
+        if (position < accumulated) {
+            return chapter.name
+        }
+    }
+
+    return chapters.lastOrNull()?.name ?: ""
 }
 
 @Preview
