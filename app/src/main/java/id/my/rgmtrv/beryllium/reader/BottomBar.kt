@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,10 +30,40 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastRoundToInt
+
+data class ChapterInfo(
+    val pagecount: Int,
+    val name: String
+)
 
 @Preview
 @Composable
-fun BottomBar(current: Float = .5f) {
+fun BottomBarPreview() {
+    var currentPage by remember { mutableIntStateOf(5) }
+    BottomBar(
+        listOf(
+            ChapterInfo(10, "Beginning"),
+            ChapterInfo(20, "Middle"),
+            ChapterInfo(50, "Convoluted End"),
+        ),
+        currentPage,
+        80,
+    ) { currentPage = it }
+}
+
+//@Preview
+@Composable
+fun BottomBar(
+    chapters: List<ChapterInfo>,
+    currentPage: Int,
+    totalPage: Int,
+    onSliderEvent: (page: Int) -> Unit
+) {
+    val current by remember {mutableFloatStateOf(currentPage.toFloat() / totalPage.toFloat())}
+    val totalChapterPage = chapters.sumOf { it.pagecount }
+    val breakpoints = chapters.map { it.pagecount.toFloat() / totalChapterPage }.toFloatArray()
+
     Column(
         modifier = Modifier
             .defaultMinSize(minWidth = 100.dp)
@@ -55,9 +86,12 @@ fun BottomBar(current: Float = .5f) {
             }
         }
         BreakpointSlider(
-            breakpoints = floatArrayOf(0.3f, 0.7f),
+            breakpoints = breakpoints,
             value = current,
-            onValueChange = {}
+            onValueChange = {
+                val pageTarget = (totalPage * it).fastRoundToInt()
+                onSliderEvent(pageTarget)
+            }
         )
     }
 }
@@ -84,6 +118,7 @@ fun BreakpointSlider(
     thumbSize: Dp = 10.dp,
     segmentGap: Dp = 2.dp,
 ) {
+    // TODO: Remove padding on start and end of segments (this includes the split up inprogress segment too)
     val points = remember(breakpoints) { floatArrayOf(0f, *breakpoints, 1f) }
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 32.dp) {
