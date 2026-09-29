@@ -32,6 +32,7 @@ sealed interface EpubUiState {
     data class Ready(
         val renditionState: ReflowableWebRenditionState,
         val publication: Publication,
+        val bookTitle: String,
         val chapters: List<ChapterInfo>,
         val positions: List<Locator>
     ) : EpubUiState
@@ -107,9 +108,12 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
                 ChapterInfo(positionInterval = interval, name = title)
             }
 
+            val bookTitle = publication.metadata.title ?: "Reader"
+
             _uiState.value = EpubUiState.Ready(
                 renditionState = renditionState,
                 publication = publication,
+                bookTitle = bookTitle,
                 chapters = chapters,
                 positions = positions
             )

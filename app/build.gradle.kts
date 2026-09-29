@@ -114,4 +114,6 @@ dependencies {
     implementation("androidx.room:room-paging:${room_version}")
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+
+    implementation("androidx.compose.material:material-icons-core:1.7.8")
 }

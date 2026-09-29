@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -111,10 +113,12 @@ fun ReaderScreenContent(
 
         is EpubUiState.Ready -> {
             ReaderContent(
+                bookTitle = uiState.bookTitle,
                 renditionState = uiState.renditionState,
                 chapters = uiState.chapters,
                 positions = uiState.positions,
-                onLocatorChanged = onLocatorChanged
+                onLocatorChanged = onLocatorChanged,
+                onBackClick = { /* Handle back if needed or navigate up */ }
             )
         }
     }
@@ -124,13 +128,17 @@ fun ReaderScreenContent(
  * Connects a real Readium rendition to the layout and renders the book area
  * along with the BottomBar navigation slider.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderContent(
     modifier: Modifier = Modifier,
+    bookTitle: String = "",
     renditionState: ReflowableWebRenditionState? = null,
     chapters: List<ChapterInfo> = emptyList(),
     positions: List<Locator> = emptyList(),
     onLocatorChanged: (Locator) -> Unit = {},
+    onBackClick: () -> Unit = {},
+    onSettingsClick: () -> Unit = {},
     book: @Composable () -> Unit = {
         if (renditionState != null) {
             ReflowableWebRendition(state = renditionState)
@@ -161,7 +169,24 @@ fun ReaderContent(
         }
     }
 
+    var isSearching by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+
     Column(modifier.fillMaxSize()) {
+        ReaderTopAppBar(
+            title = bookTitle,
+            onBackClick = onBackClick,
+            isSearching = isSearching,
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            onSearchOpen = { isSearching = true },
+            onSearchClose = {
+                isSearching = false
+                searchQuery = ""
+            },
+            onReaderSettingsClick = onSettingsClick
+        )
+
         Box(Modifier.fillMaxSize().weight(1f)) {
             book()
         }
