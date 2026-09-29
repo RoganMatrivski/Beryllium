@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -36,8 +39,7 @@ import org.readium.r2.shared.publication.Locator
 
 /**
  * Stateful entry point: owns the ViewModel connection and the file picker, and
- * hands plain values down to ReaderScreenContent. All the wiring lives here so
- * everything below it can be previewed without a ViewModel.
+ * hands plain values down to ReaderScreenContent.
  */
 @Composable
 fun ReaderScreen(viewModel: EpubViewModel) {
@@ -68,7 +70,7 @@ fun ReaderScreen(viewModel: EpubViewModel) {
 
 /**
  * Stateless: draws whatever EpubUiState it's given. No ViewModel, no picker,
- * so it can be previewed directly (see ReaderScreenPreview.kt).
+ * so it can be previewed directly.
  */
 @Composable
 fun ReaderScreenContent(
@@ -113,46 +115,36 @@ fun ReaderScreenContent(
     }
 }
 
-/** Connects a real Readium rendition to the layout and saves progress as it changes. */
+/**
+ * Connects a real Readium rendition to the layout and renders the book area
+ * along with reader controls.
+ */
 @Composable
 fun ReaderContent(
-    renditionState: ReflowableWebRenditionState,
-    onLocatorChanged: (Locator) -> Unit
+    modifier: Modifier = Modifier,
+    renditionState: ReflowableWebRenditionState? = null,
+    onLocatorChanged: (Locator) -> Unit = {},
+    book: @Composable () -> Unit = {
+        if (renditionState != null) {
+            ReflowableWebRendition(state = renditionState)
+        }
+    }
 ) {
     val coroutineScope = rememberCoroutineScope()
 
-    // Save the reading position as it changes. controller.location is the current
-    // position; snapshotFlow turns it into a Flow that fires whenever it changes
-    // (and also covers the controller only becoming available after first composition).
-    // collectLatest + delay = "save once the reader has stopped moving for a second",
-    // instead of writing to the database on every scroll tick.
-    LaunchedEffect(renditionState) {
-        snapshotFlow { renditionState.controller?.location }
-            .filterNotNull()
-            .collectLatest { location ->
-                delay(1000)
-                onLocatorChanged(location.toLocator())
-            }
+    if (renditionState != null) {
+        // Save the reading position as it changes.
+        LaunchedEffect(renditionState) {
+            snapshotFlow { renditionState.controller?.location }
+                .filterNotNull()
+                .collectLatest { location ->
+                    delay(1000)
+                    onLocatorChanged(location.toLocator())
+                }
+        }
     }
 
-    ReaderLayout(
-        onPrevious = { coroutineScope.launch { renditionState.controller?.moveBackward() } },
-        onNext = { coroutineScope.launch { renditionState.controller?.moveForward() } },
-        book = { ReflowableWebRendition(state = renditionState) }
-    )
-}
-
-/**
- * The reader's frame: the book area on top, Previous/Next below. The book is a
- * slot so a preview can drop a placeholder in where the real WebView would go.
- */
-@Composable
-fun ReaderLayout(
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    book: @Composable () -> Unit
-) {
-    Column(Modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().weight(1f)) {
             book()
         }
@@ -164,12 +156,75 @@ fun ReaderLayout(
                 .padding(8.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Button(onClick = onPrevious) {
+            Button(onClick = { coroutineScope.launch { renditionState?.controller?.moveBackward() } }) {
                 Text("Previous")
             }
-            Button(onClick = onNext) {
+            Button(onClick = { coroutineScope.launch { renditionState?.controller?.moveForward() } }) {
                 Text("Next")
             }
         }
+    }
+}
+
+// =============================================================================
+// Previews
+// =============================================================================
+
+@Composable
+private fun PreviewFrame(content: @Composable () -> Unit) {
+    MaterialTheme {
+        Surface(modifier = Modifier.fillMaxSize()) {
+            content()
+        }
+    }
+}
+
+@Preview(name = "No book picked", showBackground = true)
+@Composable
+private fun NoBookPickedPreview() {
+    PreviewFrame {
+        ReaderScreenContent(
+            uiState = EpubUiState.NoBookPicked,
+            onPickFile = {},
+            onLocatorChanged = {}
+        )
+    }
+}
+
+@Preview(name = "Loading", showBackground = true)
+@Composable
+private fun LoadingPreview() {
+    PreviewFrame {
+        ReaderScreenContent(
+            uiState = EpubUiState.Loading,
+            onPickFile = {},
+            onLocatorChanged = {}
+        )
+    }
+}
+
+@Preview(name = "Error", showBackground = true)
+@Composable
+private fun ErrorPreview() {
+    PreviewFrame {
+        ReaderScreenContent(
+            uiState = EpubUiState.Error("Could not parse EPUB: unsupported format"),
+            onPickFile = {},
+            onLocatorChanged = {}
+        )
+    }
+}
+
+@Preview(name = "Reader content (book placeholder)", showBackground = true)
+@Composable
+private fun ReaderContentPreview() {
+    PreviewFrame {
+        ReaderContent(
+            book = {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("The book renders here")
+                }
+            }
+        )
     }
 }
