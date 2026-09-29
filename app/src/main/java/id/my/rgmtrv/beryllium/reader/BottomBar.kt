@@ -30,11 +30,10 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastRoundToInt
 import kotlin.math.roundToInt
 
 data class ChapterInfo(
-    val pagecount: Int,
+    val positionInterval: Int,
     val name: String
 )
 
@@ -69,12 +68,12 @@ fun BottomBar(
         else
             0f
 
-    val totalChapterPositions = chapters.sumOf { it.pagecount }
+    val totalChapterPositions = chapters.sumOf { it.positionInterval }
 
     val breakpoints = chapters
         .dropLast(1)
         .runningFold(0f) { acc, chapter ->
-            acc + chapter.pagecount.toFloat() / totalChapterPositions
+            acc + chapter.positionInterval.toFloat() / totalChapterPositions
         }
         .drop(1)
         .toFloatArray()
@@ -127,7 +126,7 @@ private fun findCurrentChapter(
     var accumulated = 0
 
     for (chapter in chapters) {
-        accumulated += chapter.pagecount
+        accumulated += chapter.positionInterval
 
         if (position < accumulated) {
             return chapter.name
