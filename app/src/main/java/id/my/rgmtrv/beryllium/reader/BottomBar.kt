@@ -191,10 +191,14 @@ fun BreakpointSlider(
                         val start = points[i]
                         val end = points[i + 1]
                         val size = end - start
+                        
+                        val startPadding = if (i == 0) 0.dp else segmentGap / 2
+                        val endPadding = if (i == points.size - 2) 0.dp else segmentGap / 2
+
                         val segmentModifier = Modifier
                             .weight(size)
                             .height(trackHeight)
-                            .padding(horizontal = segmentGap / 2)
+                            .padding(start = startPadding, end = endPadding)
 
                         when {
                             progressVal >= end -> Box(
@@ -205,19 +209,22 @@ fun BreakpointSlider(
                             )
                             else -> {
                                 val fraction = (progressVal - start) / size
+                                val activeEndPadding = if (i == points.size - 2) 0.dp else thumbSize / 2 + 2.dp
+                                val inactiveStartPadding = if (i == 0) 0.dp else thumbSize / 2 + 2.dp
+
                                 Row(segmentModifier) {
                                     Box(
                                         Modifier
                                             .weight(fraction)
                                             .fillMaxHeight()
-                                            .padding(end = thumbSize / 2 + 2.dp)
+                                            .padding(end = activeEndPadding)
                                             .background(MaterialTheme.colorScheme.primary, CircleShape)
                                     )
                                     Box(
                                         Modifier
                                             .weight(1f - fraction)
                                             .fillMaxHeight()
-                                            .padding(start = thumbSize / 2 + 2.dp)
+                                            .padding(start = inactiveStartPadding)
                                             .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                                     )
                                 }
