@@ -20,6 +20,8 @@ import org.readium.navigator.web.reflowable.ReflowableWebRenditionState
 import org.readium.navigator.web.reflowable.preferences.ReflowableWebPreferences
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.services.positionsByReadingOrder
 import org.readium.r2.shared.util.getOrElse
 
 /** What the reader screen can be showing at any moment. */
@@ -27,7 +29,12 @@ sealed interface EpubUiState {
     data object NoBookPicked : EpubUiState
     data object Loading : EpubUiState
     data class Error(val message: String) : EpubUiState
-    data class Ready(val renditionState: ReflowableWebRenditionState) : EpubUiState
+    data class Ready(
+        val renditionState: ReflowableWebRenditionState,
+        val publication: Publication,
+        val chapters: List<ChapterInfo>,
+        val positions: List<Locator>
+    ) : EpubUiState
 }
 
 /**
@@ -65,32 +72,51 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
                 publication = publication,
                 configuration = ReflowableWebConfiguration()
             )
-            // The factory can come back null when the publication isn't something
-            // the reflowable renderer supports. If your Readium version declares it
-            // non-null, this check only produces a harmless compiler warning.
             if (factory == null) {
                 _uiState.value = EpubUiState.Error("This EPUB can't be shown by the reflowable reader")
                 return@launch
             }
 
-            // Resume point: the navigator wants a ReflowableWebGoLocation, which has a
-            // public constructor that takes a Locator. null (never opened) = start of book.
             val initialLocation = progressStore.getLocator(bookId)
                 ?.let { ReflowableWebGoLocation(it) }
 
             val renditionState = factory.createRenditionState(
-                initialPreferences = ReflowableWebPreferences(scroll = true), // vertical scroll; false = paged
+                initialPreferences = ReflowableWebPreferences(scroll = true),
                 initialLocation = initialLocation
             ).getOrElse {
                 _uiState.value = EpubUiState.Error("Could not create rendition: $it")
                 return@launch
             }
 
-            _uiState.value = EpubUiState.Ready(renditionState)
+            val positionsByReadingOrder = publication.positionsByReadingOrder()
+            val rawPositions = positionsByReadingOrder.flatten()
+            val positions = rawPositions.ifEmpty {
+                publication.readingOrder.map { link ->
+                    Locator(
+                        href = link.url(),
+                        mediaType = link.mediaType ?: org.readium.r2.shared.util.mediatype.MediaType.HTML
+                    )
+                }
+            }
+
+            val chapters = publication.readingOrder.mapIndexed { index, link ->
+                val title = link.title
+                    ?: publication.tableOfContents.firstOrNull { it.href == link.href }?.title
+                    ?: "Chapter ${index + 1}"
+                val interval = positionsByReadingOrder.getOrNull(index)?.size?.coerceAtLeast(1) ?: 1
+                ChapterInfo(positionInterval = interval, name = title)
+            }
+
+            _uiState.value = EpubUiState.Ready(
+                renditionState = renditionState,
+                publication = publication,
+                chapters = chapters,
+                positions = positions
+            )
         }
     }
 
-    /** Persist the current position. Nothing calls this yet - see ReaderScreen. */
+    /** Persist the current position. */
     fun saveProgress(locator: Locator) {
         val bookId = currentBookId ?: return
         viewModelScope.launch {

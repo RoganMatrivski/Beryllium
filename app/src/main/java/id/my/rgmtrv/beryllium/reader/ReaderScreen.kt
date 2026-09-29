@@ -8,10 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -22,7 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,10 +32,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import org.readium.navigator.web.reflowable.ReflowableWebGoLocation
 import org.readium.navigator.web.reflowable.ReflowableWebRendition
 import org.readium.navigator.web.reflowable.ReflowableWebRenditionState
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.mediatype.MediaType
 
 /**
  * Stateful entry point: owns the ViewModel connection and the file picker, and
@@ -109,6 +112,8 @@ fun ReaderScreenContent(
         is EpubUiState.Ready -> {
             ReaderContent(
                 renditionState = uiState.renditionState,
+                chapters = uiState.chapters,
+                positions = uiState.positions,
                 onLocatorChanged = onLocatorChanged
             )
         }
@@ -117,12 +122,14 @@ fun ReaderScreenContent(
 
 /**
  * Connects a real Readium rendition to the layout and renders the book area
- * along with reader controls.
+ * along with the BottomBar navigation slider.
  */
 @Composable
 fun ReaderContent(
     modifier: Modifier = Modifier,
     renditionState: ReflowableWebRenditionState? = null,
+    chapters: List<ChapterInfo> = emptyList(),
+    positions: List<Locator> = emptyList(),
     onLocatorChanged: (Locator) -> Unit = {},
     book: @Composable () -> Unit = {
         if (renditionState != null) {
@@ -131,15 +138,25 @@ fun ReaderContent(
     }
 ) {
     val coroutineScope = rememberCoroutineScope()
+    var currentPosition by remember { mutableIntStateOf(0) }
 
     if (renditionState != null) {
-        // Save the reading position as it changes.
+        // Track location changes as the reader navigates or scrolls.
         LaunchedEffect(renditionState) {
             snapshotFlow { renditionState.controller?.location }
                 .filterNotNull()
                 .collectLatest { location ->
+                    val locator = location.toLocator()
+                    val pos = locator.locations.position
+                    if (pos != null && pos > 0) {
+                        currentPosition = (pos - 1).coerceIn(0, (positions.size - 1).coerceAtLeast(0))
+                    } else if (positions.isNotEmpty()) {
+                        val idx = positions.indexOfFirst { it.href == locator.href }
+                        if (idx >= 0) currentPosition = idx
+                    }
+
                     delay(1000)
-                    onLocatorChanged(location.toLocator())
+                    onLocatorChanged(locator)
                 }
         }
     }
@@ -149,19 +166,21 @@ fun ReaderContent(
             book()
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Button(onClick = { coroutineScope.launch { renditionState?.controller?.moveBackward() } }) {
-                Text("Previous")
-            }
-            Button(onClick = { coroutineScope.launch { renditionState?.controller?.moveForward() } }) {
-                Text("Next")
-            }
+        if (chapters.isNotEmpty() && positions.isNotEmpty()) {
+            BottomBar(
+                chapters = chapters,
+                currentPosition = currentPosition,
+                totalPositions = positions.size,
+                onSliderEvent = { targetPos ->
+                    currentPosition = targetPos
+                    val targetLocator = positions.getOrNull(targetPos)
+                    if (targetLocator != null && renditionState != null) {
+                        coroutineScope.launch {
+                            renditionState.controller?.goTo(ReflowableWebGoLocation(targetLocator))
+                        }
+                    }
+                }
+            )
         }
     }
 }
@@ -215,11 +234,18 @@ private fun ErrorPreview() {
     }
 }
 
-@Preview(name = "Reader content (book placeholder)", showBackground = true)
+@Preview(name = "Reader content with BottomBar", showBackground = true)
 @Composable
 private fun ReaderContentPreview() {
+    val dummyUrl = Url("chapter1") ?: return
     PreviewFrame {
         ReaderContent(
+            chapters = listOf(
+                ChapterInfo(10, "Beginning"),
+                ChapterInfo(20, "Middle"),
+                ChapterInfo(50, "Convoluted End"),
+            ),
+            positions = List(80) { Locator(href = dummyUrl, mediaType = MediaType.HTML) },
             book = {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("The book renders here")
