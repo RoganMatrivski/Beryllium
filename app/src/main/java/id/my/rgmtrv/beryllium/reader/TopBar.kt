@@ -10,6 +10,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
@@ -49,6 +51,8 @@ fun ReaderTopAppBar(
     onSearchQueryChange: (String) -> Unit,
     onSearchOpen: () -> Unit,
     onSearchClose: () -> Unit,
+    onSearchNext: () -> Unit = {},
+    onSearchPrev: () -> Unit = {},
     modifier: Modifier = Modifier,
     onReaderSettingsClick: () -> Unit = {},
     onMoreClick: () -> Unit = {},
@@ -65,6 +69,8 @@ fun ReaderTopAppBar(
                 query = searchQuery,
                 onQueryChange = onSearchQueryChange,
                 onClose = onSearchClose,
+                onNext = onSearchNext,
+                onPrev = onSearchPrev,
                 scrollBehavior = scrollBehavior
             )
         } else {
@@ -118,6 +124,8 @@ private fun SearchTopBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onClose: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -156,6 +164,18 @@ private fun SearchTopBar(
         },
         actions = {
             if (query.isNotEmpty()) {
+                IconButton(onClick = onPrev) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = "Previous match"
+                    )
+                }
+                IconButton(onClick = onNext) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Next match"
+                    )
+                }
                 IconButton(onClick = { onQueryChange("") }) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
