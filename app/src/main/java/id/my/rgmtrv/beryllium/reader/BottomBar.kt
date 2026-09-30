@@ -17,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -79,46 +79,64 @@ fun BottomBar(
         .drop(1)
         .toFloatArray()
 
-    Column(
+    // Wrap in an M3 Surface container for proper tonal elevation and container background
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .defaultMinSize(minWidth = 100.dp)
-            .padding(5.dp)
+            .navigationBarsPadding(),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 3.dp
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(6.dp, 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .defaultMinSize(minWidth = 100.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(findCurrentChapter(chapters, currentPosition))
-
             Row(
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.Bottom
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                // Using proper M3 typography token for primary labels
                 Text(
-                    "pos. ${currentPosition + 1}",
-                    modifier = Modifier.scale(0.8f)
+                    text = findCurrentChapter(chapters, currentPosition),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
-                Text("${currentPosition + 1}/$totalPositions")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Replaced manual scale() with proper M3 typography token (labelSmall/bodySmall)
+                    Text(
+                        text = "pos. ${currentPosition + 1}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Text(
+                        text = "${currentPosition + 1}/$totalPositions",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
+
+            BreakpointSlider(
+                breakpoints = breakpoints,
+                value = currentProgress,
+                onValueChange = { fraction ->
+                    val targetPosition =
+                        (fraction * (totalPositions - 1))
+                            .roundToInt()
+
+                    onSliderEvent(targetPosition)
+                }
+            )
         }
-
-        BreakpointSlider(
-            breakpoints = breakpoints,
-            value = currentProgress,
-            onValueChange = { fraction ->
-                val targetPosition =
-                    (fraction * (totalPositions - 1))
-                        .roundToInt()
-
-                onSliderEvent(targetPosition)
-            }
-        )
     }
 }
 
