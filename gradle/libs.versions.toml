@@ -7,6 +7,16 @@ espressoCore = "3.7.0"
 appcompat = "1.8.0"
 material = "1.14.0"
 kotlin = "2.4.20"
+ksp = "2.3.10"
+desugarJdkLibs = "2.1.5"
+readium = "3.4.0"
+composeBom = "2026.09.00"
+activityCompose = "1.13.0"
+lifecycleViewmodelCompose = "2.11.0"
+room = "2.8.5"
+kotlinxSerializationJson = "1.11.0"
+materialIconsCore = "1.7.8"
+adaptive = "1.1.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -16,7 +26,41 @@ androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-co
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 
+desugar_jdk_libs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugarJdkLibs" }
+
+readium_shared = { group = "org.readium.kotlin-toolkit", name = "readium-shared", version.ref = "readium" }
+readium_streamer = { group = "org.readium.kotlin-toolkit", name = "readium-streamer", version.ref = "readium" }
+readium_navigator_web_common = { group = "org.readium.kotlin-toolkit", name = "readium-navigator-web-common", version.ref = "readium" }
+readium_navigator_web_reflowable = { group = "org.readium.kotlin-toolkit", name = "readium-navigator-web-reflowable", version.ref = "readium" }
+readium_navigator_web_fixedlayout = { group = "org.readium.kotlin-toolkit", name = "readium-navigator-web-fixedlayout", version.ref = "readium" }
+
+androidx_compose_bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx_compose_material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx_compose_ui_tooling_preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+androidx_compose_ui_tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx_compose_ui_test_junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx_compose_ui_test_manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
+androidx_compose_material3_adaptive = { group = "androidx.compose.material3.adaptive", name = "adaptive", version.ref = "adaptive" }
+androidx_activity_compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx_lifecycle_viewmodel_compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycleViewmodelCompose" }
+androidx_compose_runtime_livedata = { group = "androidx.compose.runtime", name = "runtime-livedata" }
+androidx_compose_runtime_rxjava2 = { group = "androidx.compose.runtime", name = "runtime-rxjava2" }
+androidx_compose_material_icons_core = { group = "androidx.compose.material", name = "material-icons-core", version.ref = "materialIconsCore" }
+
+room_runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+room_compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+room_ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+room_rxjava2 = { group = "androidx.room", name = "room-rxjava2", version.ref = "room" }
+room_rxjava3 = { group = "androidx.room", name = "room-rxjava3", version.ref = "room" }
+room_guava = { group = "androidx.room", name = "room-guava", version.ref = "room" }
+room_testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
+room_paging = { group = "androidx.room", name = "room-paging", version.ref = "room" }
+
+kotlinx_serialization_json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
+
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 org-jetbrains-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

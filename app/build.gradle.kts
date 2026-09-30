@@ -2,7 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
     id("com.google.devtools.ksp")
-    id("org.jetbrains.kotlin.plugin.serialization")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -54,66 +54,60 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
 
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
 
-    val readiumVersion = "3.4.0"
+    implementation(libs.readium.shared)
+    implementation(libs.readium.streamer)
+    implementation(libs.readium.navigator.web.common)
+    implementation(libs.readium.navigator.web.reflowable)
+    implementation(libs.readium.navigator.web.fixedlayout)
 
-    implementation("org.readium.kotlin-toolkit:readium-shared:$readiumVersion")
-    implementation("org.readium.kotlin-toolkit:readium-streamer:$readiumVersion")
-    implementation("org.readium.kotlin-toolkit:readium-navigator-web-common:${readiumVersion}")
-    implementation("org.readium.kotlin-toolkit:readium-navigator-web-reflowable:${readiumVersion}")
-    implementation("org.readium.kotlin-toolkit:readium-navigator-web-fixedlayout:${readiumVersion}")
-
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)
-    androidTestImplementation(composeBom)
 
     // Material Design 3
-    implementation("androidx.compose.material3:material3")
+    implementation(libs.androidx.compose.material3)
 
     // Android Studio Preview support
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
 
     // UI Tests
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     // Optional - Add window size utils
-    implementation("androidx.compose.material3.adaptive:adaptive")
+    implementation(libs.androidx.compose.material3.adaptive)
 
     // Optional - Integration with activities
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation(libs.androidx.activity.compose)
     // Optional - Integration with ViewModels
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     // Optional - Integration with LiveData
-    implementation("androidx.compose.runtime:runtime-livedata")
+    implementation(libs.androidx.compose.runtime.livedata)
     // Optional - Integration with RxJava
-    implementation("androidx.compose.runtime:runtime-rxjava2")
+    implementation(libs.androidx.compose.runtime.rxjava2)
 
-
-    val room_version = "2.8.5"
-
-    implementation("androidx.room:room-runtime:$room_version")
+    implementation(libs.room.runtime)
 
     // If this project uses any Kotlin source, use Kotlin Symbol Processing (KSP)
     // See Add the KSP plugin to your project
-    ksp("androidx.room:room-compiler:$room_version")
+    ksp(libs.room.compiler)
 
     // optional - Kotlin Extensions and Coroutines support for Room
-    implementation("androidx.room:room-ktx:${room_version}")
+    implementation(libs.room.ktx)
 // optional - RxJava2 support for Room
-    implementation("androidx.room:room-rxjava2:${room_version}")
+    implementation(libs.room.rxjava2)
 // optional - RxJava3 support for Room
-    implementation("androidx.room:room-rxjava3:${room_version}")
+    implementation(libs.room.rxjava3)
 // optional - Guava support for Room, including Optional and ListenableFuture
-    implementation("androidx.room:room-guava:${room_version}")
+    implementation(libs.room.guava)
 // optional - Test helpers
-    testImplementation("androidx.room:room-testing:${room_version}")
+    testImplementation(libs.room.testing)
 // optional - Paging 3 Integration
-    implementation("androidx.room:room-paging:${room_version}")
+    implementation(libs.room.paging)
 
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation(libs.kotlinx.serialization.json)
 
-    implementation("androidx.compose.material:material-icons-core:1.7.8")
+    implementation(libs.androidx.compose.material.icons.core)
 }
