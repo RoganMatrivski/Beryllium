@@ -19,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import id.my.rgmtrv.beryllium.components.AlignPicker
+import id.my.rgmtrv.beryllium.components.AlignType
+import id.my.rgmtrv.beryllium.components.ReaderAlignOption
 import id.my.rgmtrv.beryllium.components.ReaderThemeOption
 import id.my.rgmtrv.beryllium.components.ThemePicker
 
@@ -61,6 +64,28 @@ fun ReaderSettings(
                 themes = sampleThemes,
                 selectedThemeId = selectedThemeId,
                 onThemeSelected = { selectedThemeId = it.id }
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Alignment",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            val sampleAlignments = listOf(
+                ReaderAlignOption(AlignType.LEFT, "Left"),
+                ReaderAlignOption(AlignType.LEFT_JUSTIFIED, "Left Justified"),
+                ReaderAlignOption(AlignType.UNSET, "Unset")
+            )
+            var selectedAlign by remember { mutableStateOf(AlignType.LEFT) }
+            val activeTheme = sampleThemes.find { it.id == selectedThemeId } ?: sampleThemes.first()
+            AlignPicker(
+                alignments = sampleAlignments,
+                selectedAlignId = selectedAlign,
+                onAlignSelected = { selectedAlign = it.id },
+                backgroundColor = activeTheme.backgroundColor,
+                textColor = activeTheme.textColor,
+                accentColor = activeTheme.linkColor
             )
         }
     }

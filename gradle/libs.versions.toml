@@ -46,6 +46,7 @@ androidx_lifecycle_viewmodel_compose = { group = "androidx.lifecycle", name = "l
 androidx_compose_runtime_livedata = { group = "androidx.compose.runtime", name = "runtime-livedata" }
 androidx_compose_runtime_rxjava2 = { group = "androidx.compose.runtime", name = "runtime-rxjava2" }
 androidx_compose_material_icons_core = { group = "androidx.compose.material", name = "material-icons-core", version.ref = "materialIconsCore" }
+androidx_compose_material_icons_extended = { group = "androidx.compose.material", name = "material-icons-extended", version.ref = "materialIconsCore" }
 
 room_runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 room_compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
