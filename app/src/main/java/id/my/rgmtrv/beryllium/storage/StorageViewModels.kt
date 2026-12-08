@@ -12,8 +12,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-private fun Application.profileRepository() =
-    StorageProfileRepository(AppDatabase.getInstance(this).storageProfileDao())
+fun Application.profileRepository() = AppDatabase.getInstance(this).let {
+    StorageProfileRepository(it.storageProfileDao(), it.bookDao())
+}
 
 class ProfilesViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = application.profileRepository()
@@ -22,6 +23,7 @@ class ProfilesViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun delete(id: Long) {
+        LibrarySync.cancel(getApplication(), id)
         viewModelScope.launch { repository.delete(id) }
     }
 }
@@ -57,14 +59,15 @@ class ProfileFormViewModel(application: Application) : AndroidViewModel(applicat
         status = ""
         viewModelScope.launch {
             status = repository.test(scheme, values.toMap())
-                .fold({ "Connected" }, { "Failed: ${it.message}" })
+                .fold({ "Connected" }, { "Failed: ${it.message ?: it}" })
         }
     }
 
     fun save(onSaved: () -> Unit) {
         if (!validate()) return
         viewModelScope.launch {
-            repository.save(name.trim(), scheme, values.toMap())
+            val id = repository.save(name.trim(), scheme, values.toMap())
+            LibrarySync.enqueue(getApplication(), id) // first sync fills the library right away
             onSaved()
         }
     }

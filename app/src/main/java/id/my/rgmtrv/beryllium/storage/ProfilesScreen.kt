@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -40,14 +39,25 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import android.content.pm.PackageManager
+import android.os.Build
+
+private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfilesScreen(
     onOpenProfile: (Long) -> Unit,
     onAddProfile: () -> Unit,
-    onOpenLocalFile: () -> Unit,
+    onBack: () -> Unit,
     viewModel: ProfilesViewModel = viewModel()
 ) {
     val profiles by viewModel.profiles.collectAsState()
@@ -56,9 +66,9 @@ fun ProfilesScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Cloud storage") },
-                actions = {
-                    IconButton(onClick = onOpenLocalFile) {
-                        Icon(Icons.Default.FileOpen, contentDescription = "Open a local EPUB")
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
             )
@@ -98,6 +108,20 @@ fun ProfileFormScreen(
     viewModel: ProfileFormViewModel = viewModel()
 ) {
     val status = viewModel.status
+    val context = LocalContext.current
+
+    // API 37+ blocks private/LAN addresses (home NAS, WebDAV) without this permission.
+    // Asked only for schemes with a user-set endpoint; the action runs whatever the answer.
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val askLocalNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pending?.invoke(); pending = null
+    }
+    fun withLocalNetwork(action: () -> Unit) {
+        val needs = Build.VERSION.SDK_INT >= 37 &&
+            viewModel.scheme.allFields.any { it.key == "endpoint" } &&
+            ContextCompat.checkSelfPermission(context, LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+        if (needs) { pending = action; askLocalNetwork.launch(LOCAL_NETWORK) } else action()
+    }
 
     Scaffold(
         topBar = {
@@ -150,10 +174,10 @@ fun ProfileFormScreen(
             if (status == "") LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
             else if (status != null) Text(status, Modifier.padding(vertical = 8.dp))
 
-            FilledTonalButton(onClick = viewModel::test, enabled = status != "", modifier = Modifier.fillMaxWidth()) {
+            FilledTonalButton(onClick = { withLocalNetwork(viewModel::test) }, enabled = status != "", modifier = Modifier.fillMaxWidth()) {
                 Text("Test connection")
             }
-            Button(onClick = { viewModel.save(onDone) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Button(onClick = { withLocalNetwork { viewModel.save(onDone) } }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Text("Save")
             }
         }

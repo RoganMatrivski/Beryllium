@@ -1,13 +1,14 @@
 package id.my.rgmtrv.beryllium.storage
 
 import id.my.rgmtrv.beryllium.core.BerylliumCore
+import id.my.rgmtrv.beryllium.data.BookDao
 import id.my.rgmtrv.beryllium.data.StorageProfileDao
 import id.my.rgmtrv.beryllium.data.StorageProfileEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Saves profiles (config encrypted) and opens a BerylliumCore for one. */
-class StorageProfileRepository(private val dao: StorageProfileDao) {
+class StorageProfileRepository(private val dao: StorageProfileDao, private val bookDao: BookDao) {
 
     val profiles = dao.getAll()
 
@@ -21,7 +22,13 @@ class StorageProfileRepository(private val dao: StorageProfileDao) {
             )
         )
 
-    suspend fun delete(id: Long) = dao.delete(id)
+    /** Removes the profile and its books from the library (cached downloads stay until cleared). */
+    suspend fun delete(id: Long) {
+        dao.delete(id)
+        bookDao.deleteProfileBooks(id)
+    }
+
+    suspend fun ids(): List<Long> = dao.ids()
 
     /** Opens a core for the profile and closes it when [block] returns. */
     suspend fun <T> withCore(id: Long, block: suspend (BerylliumCore) -> T): T {

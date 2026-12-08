@@ -11,8 +11,6 @@ import id.my.rgmtrv.beryllium.epub.PublicationRepository
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.coverFitting
 import org.readium.r2.shared.util.getOrElse
-import java.io.File
-import java.io.FileOutputStream
 
 /**
  * "Add a book to the library": opens the file just long enough to read its
@@ -42,7 +40,7 @@ class BookImporter(
                 .joinToString(", ") { it.name }
                 .ifBlank { null }
 
-            bookDao.upsertBook(
+            bookDao.upsertMetadata(
                 BookEntity(
                     id = id,
                     source = BookSource.Local(uri.toString()),
@@ -64,14 +62,6 @@ class BookImporter(
     /** Saves a thumbnail-sized cover to app-internal storage; null if the book has none. */
     private suspend fun extractAndSaveCover(publication: Publication, bookId: String): String? {
         val bitmap = publication.coverFitting(Size(400, 600)) ?: return null
-
-        val coversDir = File(appContext.filesDir, "covers").apply { mkdirs() }
-        val coverFile = File(coversDir, "$bookId.jpg")
-
-        FileOutputStream(coverFile).use { out ->
-            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
-        }
-
-        return coverFile.absolutePath
+        return CoverStore.save(appContext, bookId, bitmap)
     }
 }
