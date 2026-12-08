@@ -126,8 +126,10 @@ class LibraryDaoTest {
         dao.update(row.copy(note = "hi", color = "green"))
         assertEquals("hi", dao.forBook("urn:isbn:1").first().last().note)
 
-        dao.delete(late)
+        dao.delete(late, at = 5)
         assertEquals(1, dao.forBook("urn:isbn:1").first().size)
+        // A tombstone, kept for sync.
+        assertEquals(5L, dao.all().single { it.id == late }.deletedAt)
     }
 
     @Test

@@ -43,6 +43,26 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun v5ToV6GivesAnnotationsUidsAndBooksAClock() {
+        helper.createDatabase(DB, 5).use { db ->
+            db.execSQL("INSERT INTO books (id, source, title, dateAdded) VALUES ('a', 'local:x', 'A', 1)")
+            repeat(2) {
+                db.execSQL(
+                    "INSERT INTO annotations (bookIdentity, kind, locatorJson, createdAt, updatedAt) " +
+                        "VALUES ('urn:1', 'HIGHLIGHT', '{}', 1, 1)"
+                )
+            }
+        }
+        helper.runMigrationsAndValidate(DB, 6, true, AppDatabase.MIGRATION_5_6).use { db ->
+            db.query("SELECT COUNT(DISTINCT uid), COUNT(*), COUNT(deletedAt) FROM annotations").use { c ->
+                c.moveToFirst()
+                assertEquals(2, c.getInt(0)); assertEquals(2, c.getInt(1)); assertEquals(0, c.getInt(2))
+            }
+            db.query("SELECT userUpdatedAt FROM books").use { c -> c.moveToFirst(); assertEquals(0L, c.getLong(0)) }
+        }
+    }
+
     private companion object {
         const val DB = "migration-test"
     }

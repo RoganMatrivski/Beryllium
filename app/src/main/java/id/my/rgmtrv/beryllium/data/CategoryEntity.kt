@@ -44,6 +44,9 @@ interface CategoryDao {
     @Query("SELECT id FROM categories WHERE name = :name")
     suspend fun idOf(name: String): Long?
 
+    @Query("SELECT bookId FROM book_categories WHERE categoryId = :id")
+    suspend fun bookIdsIn(id: Long): List<String>
+
     @Query("DELETE FROM categories WHERE id = :id")
     suspend fun delete(id: Long)
 

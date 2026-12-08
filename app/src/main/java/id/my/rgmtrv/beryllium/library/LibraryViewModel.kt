@@ -168,6 +168,7 @@ class LibraryViewModel(application: Application, savedStateHandle: SavedStateHan
 
     fun addToCategory(categoryId: Long) = withSelection { items ->
         categoryDao.link(items.map { BookCategoryEntity(it.book.id, categoryId) })
+        bookDao.touch(items.map { it.book.id })
     }
 
     fun createCategoryAndAdd(name: String) = withSelection { items ->
@@ -175,10 +176,12 @@ class LibraryViewModel(application: Application, savedStateHandle: SavedStateHan
         if (trimmed.isEmpty()) return@withSelection
         val id = categoryDao.insert(CategoryEntity(name = trimmed)).takeIf { it != -1L } ?: categoryDao.idOf(trimmed) ?: return@withSelection
         categoryDao.link(items.map { BookCategoryEntity(it.book.id, id) })
+        bookDao.touch(items.map { it.book.id })
     }
 
     fun removeFromCategory(categoryId: Long) = withSelection { items ->
         categoryDao.unlink(categoryId, items.map { it.book.id })
+        bookDao.touch(items.map { it.book.id })
     }
 
     /** Local books only: a remote book would come back on the next sync. */
@@ -194,7 +197,9 @@ class LibraryViewModel(application: Application, savedStateHandle: SavedStateHan
 
     fun deleteCategory(id: Long) {
         viewModelScope.launch {
+            val members = categoryDao.bookIdsIn(id)
             categoryDao.delete(id)
+            bookDao.touch(members)
             _query.update { if (it.categoryId == id) it.copy(categoryId = null) else it }
         }
     }

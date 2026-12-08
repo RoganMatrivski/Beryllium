@@ -103,6 +103,10 @@ interface BookDao {
     @Query("UPDATE books SET lastOpened = :at WHERE id = :id")
     suspend fun markOpened(id: String, at: Long)
 
-    @Query("UPDATE books SET finishedAt = :at WHERE id IN (:ids)")
-    suspend fun setFinished(ids: List<String>, at: Long?)
+    @Query("UPDATE books SET finishedAt = :at, userUpdatedAt = :now WHERE id IN (:ids)")
+    suspend fun setFinished(ids: List<String>, at: Long?, now: Long = System.currentTimeMillis())
+
+    /** Marks a category change on these rows, for sync. */
+    @Query("UPDATE books SET userUpdatedAt = :now WHERE id IN (:ids)")
+    suspend fun touch(ids: List<String>, now: Long = System.currentTimeMillis())
 }

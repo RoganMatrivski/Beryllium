@@ -1,5 +1,6 @@
 package id.my.rgmtrv.beryllium.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -29,5 +30,7 @@ data class BookEntity(
     val profileId: Long? = null,   // storage profile for remote books, null for local
     val fingerprint: String? = null, // core's change key for remote files
     val finishedAt: Long? = null,
-    val identity: String? = null
+    val identity: String? = null,
+    /** When the user last changed finishedAt or categories; sync's last-writer-wins clock. */
+    @ColumnInfo(defaultValue = "0") val userUpdatedAt: Long = 0
 )
