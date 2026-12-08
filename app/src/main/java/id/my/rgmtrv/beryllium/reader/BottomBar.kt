@@ -1,5 +1,6 @@
 package id.my.rgmtrv.beryllium.reader
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,9 +52,8 @@ fun BottomBarPreview() {
         ),
         currentPosition = currentPosition,
         totalPositions = 80,
-    ) {
-        currentPosition = it
-    }
+        onSliderEvent = { currentPosition = it }
+    )
 }
 
 @Composable
@@ -61,7 +61,8 @@ fun BottomBar(
     chapters: List<ChapterInfo>,
     currentPosition: Int,
     totalPositions: Int,
-    onSliderEvent: (position: Int) -> Unit
+    onSliderEvent: (position: Int) -> Unit,
+    onChapterClick: () -> Unit = {}
 ) {
     val currentProgress =
         if (totalPositions > 0)
@@ -103,7 +104,8 @@ fun BottomBar(
                 Text(
                     text = findCurrentChapter(chapters, currentPosition),
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.clickable(onClickLabel = "Contents", onClick = onChapterClick)
                 )
 
                 Row(

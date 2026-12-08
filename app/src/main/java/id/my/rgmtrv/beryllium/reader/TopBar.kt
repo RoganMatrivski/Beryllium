@@ -12,6 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
@@ -53,6 +55,11 @@ fun ReaderTopAppBar(
     onSearchClose: () -> Unit,
     onSearchNext: () -> Unit = {},
     onSearchPrev: () -> Unit = {},
+    onSearchSubmit: () -> Unit = {},
+    /** e.g. "3 / 42"; tapping it toggles the results list. null hides it. */
+    matchLabel: String? = null,
+    onMatchLabelClick: () -> Unit = {},
+    onTocClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     onReaderSettingsClick: () -> Unit = {},
     onMoreClick: () -> Unit = {},
@@ -71,6 +78,9 @@ fun ReaderTopAppBar(
                 onClose = onSearchClose,
                 onNext = onSearchNext,
                 onPrev = onSearchPrev,
+                onSubmit = onSearchSubmit,
+                matchLabel = matchLabel,
+                onMatchLabelClick = onMatchLabelClick,
                 scrollBehavior = scrollBehavior
             )
         } else {
@@ -93,6 +103,12 @@ fun ReaderTopAppBar(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onTocClick) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.List,
+                            contentDescription = "Contents"
+                        )
+                    }
                     IconButton(onClick = onSearchOpen) {
                         Icon(
                             imageVector = Icons.Outlined.Search,
@@ -126,6 +142,9 @@ private fun SearchTopBar(
     onClose: () -> Unit,
     onNext: () -> Unit,
     onPrev: () -> Unit,
+    onSubmit: () -> Unit,
+    matchLabel: String?,
+    onMatchLabelClick: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -145,7 +164,7 @@ private fun SearchTopBar(
                 placeholder = { Text("Find in book") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                keyboardActions = KeyboardActions(onSearch = { onSubmit(); focusManager.clearFocus() }),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
                     unfocusedContainerColor = Color.Transparent,
@@ -164,6 +183,9 @@ private fun SearchTopBar(
         },
         actions = {
             if (query.isNotEmpty()) {
+                if (matchLabel != null) {
+                    TextButton(onClick = onMatchLabelClick) { Text(matchLabel) }
+                }
                 IconButton(onClick = onPrev) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,

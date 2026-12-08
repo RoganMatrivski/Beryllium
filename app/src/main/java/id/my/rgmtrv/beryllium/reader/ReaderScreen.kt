@@ -3,6 +3,40 @@
 package id.my.rgmtrv.beryllium.reader
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import kotlinx.collections.immutable.persistentListOf
+import org.readium.navigator.common.Decoration
+import org.readium.navigator.common.FootnoteContext
+import org.readium.navigator.common.LinkContext
+import org.readium.navigator.common.NavigationController
+import org.readium.navigator.common.defaultHyperlinkListener
+import org.readium.navigator.web.reflowable.ReflowableWebDecorationLocation
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +94,27 @@ import org.readium.r2.shared.util.mediatype.MediaType
 fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
     val uiState by viewModel.uiState.collectAsState()
     val settings by viewModel.settings.collectAsState()
+    val search by viewModel.search.collectAsState()
+    val controller = (uiState as? EpubUiState.Ready)?.renditionState?.controller
+
+    // Only while a book is on screen; leaving the reader lets the screen time out again.
+    val view = LocalView.current
+    DisposableEffect(view, settings.keepScreenOn, uiState is EpubUiState.Ready) {
+        view.keepScreenOn = settings.keepScreenOn && uiState is EpubUiState.Ready
+        onDispose { view.keepScreenOn = false }
+    }
+
+    val scope = rememberCoroutineScope()
+    // shortcut: paged mode only. Readium 3.4's moveForward skips a whole resource in scroll mode
+    // and its scroll state is internal; revisit when Readium exposes scrolling by a screen.
+    DisposableEffect(settings.volumeKeys, settings.scroll, controller) {
+        if (settings.volumeKeys && !settings.scroll && controller != null) {
+            viewModel.pageTurner = { forward ->
+                scope.launch { if (forward) controller.moveForward() else controller.moveBackward() }
+            }
+        }
+        onDispose { viewModel.pageTurner = null }
+    }
 
     val pickFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -83,7 +138,12 @@ fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
         onLocatorChanged = viewModel::saveProgress,
         onBack = onBack,
         settings = settings,
-        onSettingsChange = viewModel::updateSettings
+        onSettingsChange = viewModel::updateSettings,
+        search = search,
+        onSearch = viewModel::search,
+        onSelectResult = viewModel::selectResult,
+        onStepResult = viewModel::stepResult,
+        onClearSearch = viewModel::clearSearch
     )
 }
 
@@ -99,7 +159,12 @@ fun ReaderScreenContent(
     onLocatorChanged: (Locator) -> Unit,
     onBack: () -> Unit = {},
     settings: ReadingSettings = ReadingSettings(),
-    onSettingsChange: ((ReadingSettings) -> ReadingSettings) -> Unit = {}
+    onSettingsChange: ((ReadingSettings) -> ReadingSettings) -> Unit = {},
+    search: SearchState = SearchState(),
+    onSearch: (String) -> Unit = {},
+    onSelectResult: (Int) -> Unit = {},
+    onStepResult: (Int) -> Unit = {},
+    onClearSearch: () -> Unit = {}
 ) {
     when (uiState) {
         is EpubUiState.NoBookPicked -> {
@@ -142,9 +207,15 @@ fun ReaderScreenContent(
                 renditionState = uiState.renditionState,
                 chapters = uiState.chapters,
                 positions = uiState.positions,
+                toc = uiState.toc,
                 onLocatorChanged = onLocatorChanged,
                 onBackClick = onBack,
-                onSettingsClick = { showSettings = true }
+                onSettingsClick = { showSettings = true },
+                search = search,
+                onSearch = onSearch,
+                onSelectResult = onSelectResult,
+                onStepResult = onStepResult,
+                onClearSearch = onClearSearch
             )
 
             if (showSettings) {
@@ -157,8 +228,8 @@ fun ReaderScreenContent(
 }
 
 /**
- * Connects a real Readium rendition to the layout and renders the book area
- * along with the BottomBar navigation slider.
+ * Connects a real Readium rendition to the layout: the page, the overlay bars,
+ * the contents drawer, search results and footnote popups.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -168,27 +239,45 @@ fun ReaderContent(
     renditionState: ReflowableWebRenditionState? = null,
     chapters: List<ChapterInfo> = emptyList(),
     positions: List<Locator> = emptyList(),
+    toc: List<TocEntry> = emptyList(),
     onLocatorChanged: (Locator) -> Unit = {},
     onBackClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
-    /** The page; call the argument on a tap that isn't on a link or a page-turn edge. */
-    book: @Composable (onCenterTap: () -> Unit) -> Unit = { onCenterTap ->
+    search: SearchState = SearchState(),
+    onSearch: (String) -> Unit = {},
+    onSelectResult: (Int) -> Unit = {},
+    onStepResult: (Int) -> Unit = {},
+    onClearSearch: () -> Unit = {},
+    /**
+     * The page. Call onCenterTap on a tap that isn't on a link or a page-turn edge,
+     * and onFootnote(html, url) instead of jumping when a note reference is tapped.
+     */
+    book: @Composable (onCenterTap: () -> Unit, onFootnote: (String, Url) -> Unit) -> Unit = { onCenterTap, onFootnote ->
         if (renditionState != null) {
             val centerTap = remember(onCenterTap) {
                 object : InputListener {
                     override fun onTap(event: TapEvent, context: TapContext) = onCenterTap()
                 }
             }
+            val footnoteOrFollow: NavigationController<*, *>.(Url, LinkContext?) -> Boolean = remember(onFootnote) {
+                { url, context -> if (context is FootnoteContext) { onFootnote(context.noteContent, url); false } else true }
+            }
             // Edge taps (outer 30%) turn pages in paged mode; everything else falls through.
             ReflowableWebRendition(
                 state = renditionState,
-                inputListener = defaultInputListener(renditionState.controller, fallbackListener = centerTap)
+                inputListener = defaultInputListener(renditionState.controller, fallbackListener = centerTap),
+                hyperlinkListener = defaultHyperlinkListener(
+                    renditionState.controller,
+                    shouldFollowReadingOrderLink = footnoteOrFollow
+                )
             )
         }
     }
 ) {
     val coroutineScope = rememberCoroutineScope()
     var currentPosition by remember { mutableIntStateOf(0) }
+    var currentHref by remember { mutableStateOf("") }
+    val controller = renditionState?.controller
 
     if (renditionState != null) {
         // Track location changes as the reader navigates or scrolls.
@@ -197,6 +286,7 @@ fun ReaderContent(
                 .filterNotNull()
                 .collectLatest { location ->
                     val locator = location.toLocator()
+                    currentHref = locator.href.toString()
                     val pos = locator.locations.position
                     if (pos != null && pos > 0) {
                         currentPosition = (pos - 1).coerceIn(0, (positions.size - 1).coerceAtLeast(0))
@@ -213,55 +303,209 @@ fun ReaderContent(
 
     var isSearching by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-
+    var showResults by remember { mutableStateOf(false) }
     var barsVisible by remember { mutableStateOf(true) }
+    var footnote by remember { mutableStateOf<Pair<String, Url>?>(null) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
 
-    // Bars overlay the page, so toggling them doesn't re-paginate the book.
-    Box(modifier.fillMaxSize()) {
-        book { barsVisible = !barsVisible }
-
-        AnimatedVisibility(
-            visible = barsVisible,
-            enter = slideInVertically { -it } + fadeIn(),
-            exit = slideOutVertically { -it } + fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter)
-        ) {
-            ReaderTopAppBar(
-                title = bookTitle,
-                onBackClick = onBackClick,
-                isSearching = isSearching,
-                searchQuery = searchQuery,
-                onSearchQueryChange = { searchQuery = it },
-                onSearchOpen = { isSearching = true },
-                onSearchClose = {
-                    isSearching = false
-                    searchQuery = ""
-                },
-                onReaderSettingsClick = onSettingsClick
-            )
+    // Jump to the selected match and highlight it; no selection clears the highlight.
+    val selected = search.results.getOrNull(search.current)
+    val highlightTint = MaterialTheme.colorScheme.tertiary.toArgb()
+    LaunchedEffect(controller, selected) {
+        controller ?: return@LaunchedEffect
+        val location = selected?.let { ReflowableWebDecorationLocation(it) }
+        if (selected == null || location == null) {
+            controller.decorations = controller.decorations.remove(SEARCH_GROUP)
+            return@LaunchedEffect
         }
+        controller.goTo(ReflowableWebGoLocation(selected))
+        controller.decorations = controller.decorations.put(
+            SEARCH_GROUP,
+            persistentListOf(Decoration(Decoration.Id(SEARCH_GROUP), location, Decoration.Style.Highlight(highlightTint, isActive = true)))
+        )
+    }
 
-        if (chapters.isNotEmpty() && positions.isNotEmpty()) {
-            AnimatedVisibility(
-                visible = barsVisible,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter)
-            ) {
-                BottomBar(
-                    chapters = chapters,
-                    currentPosition = currentPosition,
-                    totalPositions = positions.size,
-                    onSliderEvent = { targetPos ->
-                        currentPosition = targetPos
-                        val targetLocator = positions.getOrNull(targetPos)
-                        if (targetLocator != null && renditionState != null) {
-                            coroutineScope.launch {
-                                renditionState.controller?.goTo(ReflowableWebGoLocation(targetLocator))
-                            }
+    val openToc: () -> Unit = { coroutineScope.launch { drawerState.open() } }
+    BackHandler(drawerState.isOpen) { coroutineScope.launch { drawerState.close() } }
+
+    // Swipes stay with the page; the drawer opens from the bars and only swipes shut.
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = drawerState.isOpen,
+        drawerContent = {
+            ModalDrawerSheet {
+                TocList(
+                    toc = toc,
+                    currentIndex = currentTocIndex(toc, currentHref),
+                    open = drawerState.targetValue == DrawerValue.Open,
+                    onEntryClick = { entry ->
+                        coroutineScope.launch {
+                            drawerState.close()
+                            barsVisible = false
+                            Url(entry.href)?.let { controller?.goTo(it) }
                         }
                     }
                 )
+            }
+        },
+        modifier = modifier
+    ) {
+        // Bars overlay the page, so toggling them doesn't re-paginate the book.
+        Box(Modifier.fillMaxSize()) {
+            book(
+                { if (!isSearching) barsVisible = !barsVisible },
+                { html, url -> footnote = html to url }
+            )
+
+            AnimatedVisibility(
+                visible = barsVisible,
+                enter = slideInVertically { -it } + fadeIn(),
+                exit = slideOutVertically { -it } + fadeOut(),
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                Column {
+                    ReaderTopAppBar(
+                        title = bookTitle,
+                        onBackClick = onBackClick,
+                        isSearching = isSearching,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = {
+                            searchQuery = it
+                            if (it.isEmpty()) onClearSearch()
+                        },
+                        onSearchOpen = { isSearching = true },
+                        onSearchClose = {
+                            isSearching = false
+                            searchQuery = ""
+                            onClearSearch()
+                        },
+                        onSearchSubmit = {
+                            onSearch(searchQuery)
+                            showResults = true
+                        },
+                        onSearchNext = { onStepResult(1) },
+                        onSearchPrev = { onStepResult(-1) },
+                        matchLabel = search.query.takeIf { it.isNotEmpty() }?.let {
+                            val n = "${search.results.size}${if (search.running) "+" else ""}"
+                            if (search.current >= 0) "${search.current + 1} / $n" else n
+                        },
+                        onMatchLabelClick = { showResults = !showResults },
+                        onTocClick = openToc,
+                        onReaderSettingsClick = onSettingsClick
+                    )
+                    if (isSearching && showResults && search.query.isNotEmpty()) {
+                        SearchResults(
+                            search = search,
+                            onResultClick = { i ->
+                                onSelectResult(i)
+                                showResults = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (chapters.isNotEmpty() && positions.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = barsVisible,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
+                    BottomBar(
+                        chapters = chapters,
+                        currentPosition = currentPosition,
+                        totalPositions = positions.size,
+                        onSliderEvent = { targetPos ->
+                            currentPosition = targetPos
+                            val targetLocator = positions.getOrNull(targetPos)
+                            if (targetLocator != null && controller != null) {
+                                coroutineScope.launch {
+                                    controller.goTo(ReflowableWebGoLocation(targetLocator))
+                                }
+                            }
+                        },
+                        onChapterClick = openToc
+                    )
+                }
+            }
+        }
+    }
+
+    footnote?.let { (html, url) ->
+        ModalBottomSheet(onDismissRequest = { footnote = null }) {
+            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+                Text(
+                    AnnotatedString.fromHtml(html),
+                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                )
+                TextButton(
+                    onClick = {
+                        footnote = null
+                        coroutineScope.launch { controller?.goTo(url) }
+                    },
+                    modifier = Modifier.align(Alignment.End)
+                ) { Text("Go to note") }
+            }
+        }
+    }
+}
+
+private const val SEARCH_GROUP = "search"
+
+@Composable
+private fun TocList(toc: List<TocEntry>, currentIndex: Int, open: Boolean, onEntryClick: (TocEntry) -> Unit) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(open) {
+        if (open && currentIndex >= 0) listState.scrollToItem((currentIndex - 3).coerceAtLeast(0))
+    }
+    Text("Contents", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(24.dp, 20.dp))
+    LazyColumn(state = listState) {
+        itemsIndexed(toc) { i, entry ->
+            NavigationDrawerItem(
+                label = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                selected = i == currentIndex,
+                onClick = { onEntryClick(entry) },
+                modifier = Modifier.padding(start = 12.dp + 16.dp * entry.depth, end = 12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchResults(search: SearchState, onResultClick: (Int) -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(max = 400.dp)) {
+        when {
+            search.error != null -> Text(search.error, Modifier.padding(16.dp))
+            search.results.isEmpty() && !search.running -> Text("No matches", Modifier.padding(16.dp))
+        }
+        LazyColumn {
+            itemsIndexed(search.results) { i, locator ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onResultClick(i) }
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    locator.title?.let {
+                        Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        buildAnnotatedString {
+                            // Only the tail of the lead-in, so the match fits in the two lines.
+                            val before = locator.text.before.orEmpty().trimStart()
+                            append(if (before.length > 40) "…" + before.takeLast(40).trimStart() else before)
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(locator.text.highlight.orEmpty()) }
+                            append(locator.text.after.orEmpty().trimEnd())
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+            if (search.running) item {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
             }
         }
     }
@@ -328,7 +572,7 @@ private fun ReaderContentPreview() {
                 ChapterInfo(50, "Convoluted End"),
             ),
             positions = List(80) { Locator(href = dummyUrl, mediaType = MediaType.HTML) },
-            book = {
+            book = { _, _ ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("The book renders here")
                 }

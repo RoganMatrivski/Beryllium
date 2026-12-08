@@ -1,6 +1,7 @@
 package id.my.rgmtrv.beryllium
 
 import android.os.Bundle
+import android.view.KeyEvent
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -71,5 +72,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Volume keys turn pages while the reader has asked for them; otherwise they change the volume. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val turn = viewModel.pageTurner ?: return super.dispatchKeyEvent(event)
+        val forward = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_DOWN -> true
+            KeyEvent.KEYCODE_VOLUME_UP -> false
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) turn(forward)
+        return true // consume down and up so the volume doesn't change
     }
 }

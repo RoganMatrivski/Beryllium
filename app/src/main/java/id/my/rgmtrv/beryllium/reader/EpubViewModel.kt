@@ -10,7 +10,10 @@ import id.my.rgmtrv.beryllium.data.AppDatabase
 import id.my.rgmtrv.beryllium.data.BookSource
 import id.my.rgmtrv.beryllium.epub.BookIdentifier
 import id.my.rgmtrv.beryllium.epub.PublicationRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import org.readium.r2.shared.publication.services.search.search
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
@@ -36,9 +39,22 @@ sealed interface EpubUiState {
         val publication: Publication,
         val bookTitle: String,
         val chapters: List<ChapterInfo>,
-        val positions: List<Locator>
+        val positions: List<Locator>,
+        val toc: List<TocEntry> = emptyList()
     ) : EpubUiState
 }
+
+/** In-book search. [current] is the selected result, -1 when none. */
+data class SearchState(
+    val query: String = "",
+    val results: List<Locator> = emptyList(),
+    val current: Int = -1,
+    val running: Boolean = false,
+    val error: String? = null
+)
+
+// shortcut: stops at 500 matches; page through further results if anyone needs more.
+private const val MAX_SEARCH_RESULTS = 500
 
 /**
  * Deliberately dumb: opens a file, works out its id, looks up a resume point,
@@ -65,8 +81,58 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
 
     private var currentBookId: String? = null
 
+    private val _search = MutableStateFlow(SearchState())
+    val search: StateFlow<SearchState> = _search
+    private var searchJob: Job? = null
+
+    /** Set by the reader while volume-key paging is on; MainActivity calls it. true = next page. */
+    var pageTurner: ((forward: Boolean) -> Unit)? = null
+
+    /** Streams results in one resource at a time, so the list fills while it runs. */
+    fun search(query: String) {
+        searchJob?.cancel()
+        val publication = (_uiState.value as? EpubUiState.Ready)?.publication
+        if (query.isBlank() || publication == null) {
+            _search.value = SearchState()
+            return
+        }
+        _search.value = SearchState(query = query, running = true)
+        searchJob = viewModelScope.launch {
+            val iterator = publication.search(query) ?: run {
+                _search.update { it.copy(running = false, error = "This book can't be searched") }
+                return@launch
+            }
+            try {
+                while (_search.value.results.size < MAX_SEARCH_RESULTS) {
+                    val page = iterator.next().getOrElse { e ->
+                        _search.update { it.copy(error = e.message) }
+                        null
+                    } ?: break
+                    _search.update { it.copy(results = it.results + page.locators) }
+                }
+            } finally {
+                iterator.close()
+                _search.update { it.copy(running = false) }
+            }
+        }
+    }
+
+    fun selectResult(index: Int) = _search.update { it.copy(current = index) }
+
+    /** Steps through results, wrapping at either end. */
+    fun stepResult(delta: Int) = _search.update {
+        if (it.results.isEmpty()) it
+        else it.copy(current = ((it.current + delta) % it.results.size + it.results.size) % it.results.size)
+    }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        _search.value = SearchState()
+    }
+
     /** [bookId]: the library row's id, so progress matches it; derived from the file when absent. */
     fun openBook(uri: Uri, bookId: String? = null) {
+        clearSearch()
         viewModelScope.launch {
             _uiState.value = EpubUiState.Loading
 
@@ -122,12 +188,20 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
 
             val bookTitle = publication.metadata.title ?: "Reader"
 
+            // Books without a TOC fall back to the reading order with the chapter names above.
+            val toc = flattenTree(publication.tableOfContents, { it.children })
+                .map { (link, depth) -> TocEntry(link.title ?: link.url().toString(), link.url().toString(), depth) }
+                .ifEmpty {
+                    publication.readingOrder.mapIndexed { i, link -> TocEntry(chapters[i].name, link.url().toString(), 0) }
+                }
+
             _uiState.value = EpubUiState.Ready(
                 renditionState = renditionState,
                 publication = publication,
                 bookTitle = bookTitle,
                 chapters = chapters,
-                positions = positions
+                positions = positions,
+                toc = toc
             )
         }
     }

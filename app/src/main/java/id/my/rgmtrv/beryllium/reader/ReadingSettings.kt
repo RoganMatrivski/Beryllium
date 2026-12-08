@@ -25,7 +25,10 @@ data class ReadingSettings(
     val fontSize: Double = 1.0,
     val lineHeight: Double? = null,
     val margins: Double = 1.0,
-    val scroll: Boolean = false
+    val scroll: Boolean = false,
+    // New fields go last, with defaults, so older saved JSON still decodes.
+    val keepScreenOn: Boolean = true,
+    val volumeKeys: Boolean = false
 )
 
 /** The one theme list: the picker shows these and toPreferences() applies them. */

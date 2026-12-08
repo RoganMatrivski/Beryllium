@@ -44,7 +44,16 @@ class ReadingSettingsTest {
 
     @Test
     fun jsonRoundTrip() {
-        val s = ReadingSettings("oled", AlignType.UNSET, "OpenDyslexic", 0.9, 1.4, 0.5, true)
+        val s = ReadingSettings("oled", AlignType.UNSET, "OpenDyslexic", 0.9, 1.4, 0.5, true, false, true)
         assertEquals(s, Json.decodeFromString<ReadingSettings>(Json.encodeToString(s)))
+    }
+
+    @Test
+    fun settingsSavedBeforeM5GetNewDefaults() {
+        val old = """{"themeId":"dark","align":"LEFT","fontSize":1.1,"margins":1.0,"scroll":false}"""
+        val s = Json.decodeFromString<ReadingSettings>(old)
+        assertEquals("dark", s.themeId)
+        assertEquals(true, s.keepScreenOn)
+        assertEquals(false, s.volumeKeys)
     }
 }
