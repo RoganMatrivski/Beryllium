@@ -20,6 +20,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import android.view.ViewParent
+import id.my.rgmtrv.beryllium.ui.isDark
+import androidx.compose.ui.graphics.toArgb
+import java.util.UUID
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,7 +58,22 @@ fun ReaderSettings(
     onChange: ((ReadingSettings) -> ReadingSettings) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val theme = ReaderThemes.of(settings.themeId)
+    val theme = settings.theme()
+    // The theme open in the editor, and whether it's already saved (so it can be deleted).
+    var editing by remember { mutableStateOf<Pair<CustomTheme, Boolean>?>(null) }
+    val selectedCustom = settings.customThemes.find { it.id == settings.themeId }
+
+    // The sheet's own window sets its status-bar icons only when it opens; follow theme changes made in it.
+    val view = LocalView.current
+    val dark = theme.isDark()
+    SideEffect {
+        generateSequence(view as ViewParent?) { it.parent }.filterIsInstance<DialogWindowProvider>().firstOrNull()?.window?.let {
+            WindowCompat.getInsetsController(it, it.decorView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
 
     Column(
         modifier
@@ -60,10 +84,45 @@ fun ReaderSettings(
     ) {
         SectionTitle("Reader theme")
         ThemePicker(
-            themes = ReaderThemes.all,
+            themes = settings.allThemes(),
             selectedThemeId = settings.themeId,
-            onThemeSelected = { t -> onChange { it.copy(themeId = t.id) } }
+            onThemeSelected = { t -> onChange { it.copy(themeId = t.id) } },
+            onAdd = {
+                editing = CustomTheme(
+                    id = "custom-" + UUID.randomUUID(),
+                    name = "Custom ${settings.customThemes.size + 1}",
+                    background = theme.backgroundColor.toArgb(),
+                    text = theme.textColor.toArgb(),
+                    link = theme.linkColor.toArgb()
+                ) to false
+            }
         )
+        if (selectedCustom != null) {
+            TextButton(onClick = { editing = selectedCustom to true }) { Text("Edit ${selectedCustom.name}") }
+        }
+        editing?.let { (t, saved) ->
+            ThemeEditor(
+                initial = t,
+                onSave = { new ->
+                    onChange { s ->
+                        val list = if (s.customThemes.any { it.id == new.id }) s.customThemes.map { if (it.id == new.id) new else it }
+                        else s.customThemes + new
+                        s.copy(customThemes = list, themeId = new.id)
+                    }
+                    editing = null
+                },
+                onDelete = if (saved) ({
+                    onChange { s ->
+                        s.copy(
+                            customThemes = s.customThemes.filterNot { it.id == t.id },
+                            themeId = if (s.themeId == t.id) "sepia" else s.themeId
+                        )
+                    }
+                    editing = null
+                }) else null,
+                onDismiss = { editing = null }
+            )
+        }
 
         SectionTitle("Alignment")
         AlignPicker(

@@ -28,8 +28,22 @@ data class ReadingSettings(
     val scroll: Boolean = false,
     // New fields go last, with defaults, so older saved JSON still decodes.
     val keepScreenOn: Boolean = true,
-    val volumeKeys: Boolean = false
+    val volumeKeys: Boolean = false,
+    val customThemes: List<CustomTheme> = emptyList()
 )
+
+/** A theme made in the editor; colours are ARGB ints because Compose Color isn't serializable. */
+@Serializable
+data class CustomTheme(val id: String, val name: String, val background: Int, val text: Int, val link: Int) {
+    fun toOption() = ReaderThemeOption(id, name, Color(background), Color(text), Color(link))
+}
+
+/** Built-in themes first, then the user's. */
+fun ReadingSettings.allThemes(): List<ReaderThemeOption> = ReaderThemes.all + customThemes.map { it.toOption() }
+
+/** The selected theme; an unknown or deleted id falls back to Sepia. */
+fun ReadingSettings.theme(): ReaderThemeOption =
+    customThemes.find { it.id == themeId }?.toOption() ?: ReaderThemes.of(themeId)
 
 /** The one theme list: the picker shows these and toPreferences() applies them. */
 object ReaderThemes {
@@ -54,7 +68,7 @@ val ReaderFonts: List<Pair<String, String?>> = listOf(
 )
 
 fun ReadingSettings.toPreferences(): ReflowableWebPreferences {
-    val theme = ReaderThemes.of(themeId)
+    val theme = theme()
     return ReflowableWebPreferences(
         backgroundColor = ReadiumColor(theme.backgroundColor.toArgb()),
         textColor = ReadiumColor(theme.textColor.toArgb()),

@@ -9,7 +9,16 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import id.my.rgmtrv.beryllium.reader.theme
+import id.my.rgmtrv.beryllium.ui.appColorScheme
+import id.my.rgmtrv.beryllium.ui.isDark
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -42,7 +51,17 @@ class MainActivity : ComponentActivity() {
         WebView.setWebContentsDebuggingEnabled(true)
 
         setContent {
-            MaterialTheme {
+            // The whole app takes its colours from the reader theme.
+            val settings by viewModel.settings.collectAsState()
+            val theme = settings.theme()
+            val view = LocalView.current
+            SideEffect {
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !theme.isDark()
+                    isAppearanceLightNavigationBars = !theme.isDark()
+                }
+            }
+            MaterialTheme(colorScheme = remember(theme) { appColorScheme(theme) }) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val nav = rememberNavController()
                     NavHost(nav, startDestination = Library()) {

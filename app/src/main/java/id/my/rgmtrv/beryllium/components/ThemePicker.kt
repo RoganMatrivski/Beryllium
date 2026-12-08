@@ -1,6 +1,18 @@
 package id.my.rgmtrv.beryllium.components
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -29,7 +41,8 @@ fun ThemePicker(
     themes: List<ReaderThemeOption>,
     selectedThemeId: String,
     onThemeSelected: (ReaderThemeOption) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAdd: (() -> Unit)? = null
 ) {
     val scrollState = rememberScrollState()
     val fadeColor = Color.Black.copy(alpha = 0.15f)
@@ -74,8 +87,20 @@ fun ThemePicker(
                 elevated = isSelected,
                 modifier = Modifier
                     .width(56.dp)
+                    .semantics { contentDescription = theme.name; selected = isSelected }
                     .clickable { onThemeSelected(theme) }
             )
+        }
+        if (onAdd != null) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(30))
+                    .clickable(onClickLabel = "New theme", onClick = onAdd),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "New theme")
+            }
         }
     }
 }

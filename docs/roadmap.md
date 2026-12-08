@@ -64,7 +64,8 @@ The `:core` module's native libraries and Kotlin bindings are generated (and git
 - Later: underline style, overlapping highlights, searching annotations, per-annotation sync (M9)
 
 ## M8: Custom themes
-- [ ] Theme editor; app colors follow the reader theme
+- [x] Theme editor (name + page, text, link colours; HSV sliders, hex, contrast warning); custom themes live in `ReadingSettings`
+- [x] App colors follow the reader theme (Material scheme built from it, status-bar icons flip for dark themes)
 
 ## M9: Backup and sync
 - [ ] Core `write()`

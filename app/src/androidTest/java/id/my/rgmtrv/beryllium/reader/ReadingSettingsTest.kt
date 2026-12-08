@@ -56,4 +56,14 @@ class ReadingSettingsTest {
         assertEquals(true, s.keepScreenOn)
         assertEquals(false, s.volumeKeys)
     }
+
+    @Test
+    fun customThemesRoundTripAndOldJsonHasNone() {
+        val old = """{"themeId":"dark","align":"LEFT","fontSize":1.1,"margins":1.0,"scroll":false,"keepScreenOn":true,"volumeKeys":false}"""
+        assertEquals(emptyList<CustomTheme>(), Json.decodeFromString<ReadingSettings>(old).customThemes)
+
+        val s = ReadingSettings(themeId = "custom-1", customThemes = listOf(CustomTheme("custom-1", "Mine", 1, 2, 3)))
+        assertEquals(s, Json.decodeFromString<ReadingSettings>(Json.encodeToString(s)))
+        assertEquals(s.theme().backgroundColor.toArgb(), s.toPreferences().backgroundColor?.int)
+    }
 }
