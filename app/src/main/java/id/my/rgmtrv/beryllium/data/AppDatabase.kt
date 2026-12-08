@@ -11,8 +11,8 @@ import androidx.room.TypeConverters
  * Create it once via getInstance() and share it.
  */
 @Database(
-    entities = [BookEntity::class, BookmarkEntity::class, ReadingProgressEntity::class],
-    version = 1,
+    entities = [BookEntity::class, BookmarkEntity::class, ReadingProgressEntity::class, StorageProfileEntity::class],
+    version = 2,
     exportSchema = false // flip to true (and set a schema dir) once you write migrations
 )
 @TypeConverters(BookSourceConverter::class)
@@ -21,6 +21,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
     abstract fun bookmarkDao(): BookmarkDao
     abstract fun readingProgressDao(): ReadingProgressDao
+    abstract fun storageProfileDao(): StorageProfileDao
 
     companion object {
         @Volatile
