@@ -36,9 +36,10 @@ The `:core` module's native libraries and Kotlin bindings are generated (and git
 - Later: presigned URL with range reads (no download, but no offline reading), profile editing, cache eviction
 
 ## M3: Reader settings actually apply
-- [ ] Theme and alignment flow into `ReflowableWebPreferences`; one shared theme list
-- [ ] Font family and size, line height, margins, paged vs scroll
-- [ ] Settings in a bottom sheet; tap zones
+- [x] Theme and alignment flow into `ReflowableWebPreferences` (applied live); one shared theme list
+- [x] Font family (publisher, serif, sans, mono, OpenDyslexic, AccessibleDfA), size, line height, margins, paged vs scroll
+- [x] Settings in a bottom sheet; tap zones (edges turn pages, center toggles the bars)
+- Later: bars overlay the page, so they cover the first and last lines while shown; per-book settings; custom fonts
 
 ## M4: Library shelf
 - [ ] Library → Reader navigation
