@@ -1,0 +1,37 @@
+package id.my.rgmtrv.beryllium.data
+
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MigrationTest {
+
+    @get:Rule
+    val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
+
+    @Test
+    fun v3ToV4GivesLocalBooksTheirIdAsIdentity() {
+        helper.createDatabase(DB, 3).use { db ->
+            db.execSQL(
+                "INSERT INTO books (id, source, title, dateAdded, profileId) VALUES " +
+                    "('urn:isbn:1', '{}', 'Local', 1, NULL), ('remote:1:a.epub', '{}', 'Remote', 1, 1)"
+            )
+        }
+        helper.runMigrationsAndValidate(DB, 4, true, AppDatabase.MIGRATION_3_4).use { db ->
+            db.query("SELECT id, identity FROM books ORDER BY id").use { c ->
+                c.moveToNext(); assertEquals("remote:1:a.epub", c.getString(0)); assertNull(c.getString(1))
+                c.moveToNext(); assertEquals("urn:isbn:1", c.getString(0)); assertEquals("urn:isbn:1", c.getString(1))
+            }
+        }
+    }
+
+    private companion object {
+        const val DB = "migration-test"
+    }
+}

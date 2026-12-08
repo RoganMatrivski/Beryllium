@@ -134,6 +134,11 @@ class LibraryViewModel(application: Application, savedStateHandle: SavedStateHan
 
     fun clearImportError() { _importState.value = ImportState.Idle }
 
+    // Folders are cheap to rescan (unchanged files are skipped), so catch up on every launch.
+    init {
+        viewModelScope.launch { profileRepository.folderIds().forEach { LibrarySync.enqueue(getApplication(), it) } }
+    }
+
     /** Syncs the filtered profile, or every profile. */
     fun sync() {
         viewModelScope.launch {

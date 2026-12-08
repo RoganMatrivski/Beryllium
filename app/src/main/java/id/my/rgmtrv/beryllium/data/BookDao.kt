@@ -26,7 +26,7 @@ interface BookDao {
 
     @Query(
         "SELECT books.*, reading_progress.totalProgression AS progress FROM books " +
-            "LEFT JOIN reading_progress ON reading_progress.bookId = books.id"
+            "LEFT JOIN reading_progress ON reading_progress.bookId = COALESCE(books.identity, books.id)"
     )
     fun libraryBooks(): Flow<List<LibraryBook>>
 
@@ -49,7 +49,7 @@ interface BookDao {
     // --- Sync ---
 
     @Query("SELECT id, fingerprint FROM books WHERE profileId = :profileId")
-    suspend fun remoteIndex(profileId: Long): List<IdFingerprint>
+    suspend fun profileIndex(profileId: Long): List<IdFingerprint>
 
     @Query("DELETE FROM books WHERE profileId = :profileId")
     suspend fun deleteProfileBooks(profileId: Long)
@@ -59,9 +59,11 @@ interface BookDao {
 
     @Query(
         "UPDATE books SET source = :source, title = :title, author = :author, coverImagePath = :cover, " +
-            "fingerprint = :fingerprint WHERE id = :id"
+            "fingerprint = :fingerprint, identity = COALESCE(:identity, identity) WHERE id = :id"
     )
-    suspend fun updateMetadata(id: String, source: BookSource, title: String, author: String?, cover: String?, fingerprint: String?)
+    suspend fun updateMetadata(
+        id: String, source: BookSource, title: String, author: String?, cover: String?, fingerprint: String?, identity: String?
+    )
 
     /**
      * Insert a book (sync or import), or refresh only its metadata if it exists, so the
@@ -71,8 +73,29 @@ interface BookDao {
     @Transaction
     suspend fun upsertMetadata(book: BookEntity) {
         if (insertIfAbsent(book) == -1L) {
-            updateMetadata(book.id, book.source, book.title, book.author, book.coverImagePath, book.fingerprint)
+            updateMetadata(book.id, book.source, book.title, book.author, book.coverImagePath, book.fingerprint, book.identity)
         }
+    }
+
+    // --- Shared progress ---
+
+    @Query("UPDATE books SET identity = :identity WHERE id = :id")
+    suspend fun setIdentity(id: String, identity: String)
+
+    /** OR IGNORE: if [to] already has progress, that one wins and [from] is left as is. */
+    @Query("UPDATE OR IGNORE reading_progress SET bookId = :to WHERE bookId = :from")
+    suspend fun moveProgress(from: String, to: String)
+
+    /**
+     * The reader found the book's real identity: record it and carry over progress saved
+     * under the old key (the row id, or a guess from sync). No-op if nothing changed.
+     */
+    @Transaction
+    suspend fun adoptIdentity(id: String, identity: String) {
+        val old = getBook(id)?.let { it.identity ?: it.id } ?: return
+        if (old == identity) return
+        setIdentity(id, identity)
+        moveProgress(old, identity)
     }
 
     // --- User actions ---

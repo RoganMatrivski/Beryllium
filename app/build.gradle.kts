@@ -6,6 +6,8 @@ plugins {
 }
 
 android {
+    // MigrationTestHelper reads the exported schemas as test assets.
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
     namespace = "id.my.rgmtrv.beryllium"
     compileSdk {
         version = release(37) { minorApiLevel = 1 } // Coil 3.7 / Compose 1.13 need 37.1
@@ -108,6 +110,7 @@ dependencies {
     implementation(libs.room.guava)
 // optional - Test helpers
     testImplementation(libs.room.testing)
+    androidTestImplementation(libs.room.testing) // MigrationTestHelper
 // optional - Paging 3 Integration
     implementation(libs.room.paging)
 

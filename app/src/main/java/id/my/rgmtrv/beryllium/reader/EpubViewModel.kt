@@ -69,6 +69,7 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
     private val progressStore = ReadingProgressStore(
         AppDatabase.getInstance(application).readingProgressDao()
     )
+    private val bookDao = AppDatabase.getInstance(application).bookDao()
     private val preferencesStore = ReaderPreferencesStore(application)
     private val contentResolver = application.contentResolver
 
@@ -130,7 +131,7 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
         _search.value = SearchState()
     }
 
-    /** [bookId]: the library row's id, so progress matches it; derived from the file when absent. */
+    /** [bookId]: the library row it was opened from, if any; it learns the book's identity here. */
     fun openBook(uri: Uri, bookId: String? = null) {
         clearSearch()
         viewModelScope.launch {
@@ -142,8 +143,10 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
 
-            val bookId = bookId ?: BookIdentifier.of(publication, uri, contentResolver)
-            currentBookId = bookId
+            // Progress is keyed by the book, not the row, so every copy of it shares one position.
+            val identity = BookIdentifier.of(publication, uri, contentResolver)
+            if (bookId != null) bookDao.adoptIdentity(bookId, identity)
+            currentBookId = identity
 
             val factory = ReflowableWebRenditionFactory(
                 application = getApplication(),
@@ -155,7 +158,7 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val initialLocation = progressStore.getLocator(bookId)
+            val initialLocation = progressStore.getLocator(identity)
                 ?.let { ReflowableWebGoLocation(it) }
 
             val renditionState = factory.createRenditionState(

@@ -9,7 +9,7 @@ data class SchemeField(
     val default: String = ""
 )
 
-/** The storage backends the profile form offers. [id] is the OpenDAL scheme name. */
+/** The storage backends the profile form offers. [id] is the OpenDAL scheme name (FOLDER is ours, not OpenDAL's). */
 enum class StorageScheme(val id: String, val label: String, val fields: List<SchemeField>) {
     B2(
         "b2", "B2", listOf(
@@ -34,10 +34,12 @@ enum class StorageScheme(val id: String, val label: String, val fields: List<Sch
             SchemeField("username", "Username", required = false),
             SchemeField("password", "Password", secret = true, required = false),
         )
-    );
+    ),
+    /** A folder on the device, read through Android's document picker; [fields] holds the tree URI. */
+    FOLDER("folder", "Folder", listOf(SchemeField("tree", "Folder")));
 
-    /** Every scheme's fields plus the folder to read books from. */
-    val allFields: List<SchemeField> get() = fields + ROOT
+    /** Every scheme's fields plus the folder to read books from (a picked folder is its own root). */
+    val allFields: List<SchemeField> get() = if (this == FOLDER) fields else fields + ROOT
 
     /** Names of required fields left blank; empty means the form is complete. */
     fun missing(cfg: Map<String, String>): List<String> =

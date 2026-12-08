@@ -1,5 +1,7 @@
 package id.my.rgmtrv.beryllium.storage
 
+import android.net.Uri
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -81,7 +84,7 @@ fun ProfilesScreen(
     ) { padding ->
         if (profiles.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("No storage yet. Add a B2, S3 or WebDAV bucket.")
+                Text("No storage yet. Add a folder, or a B2, S3 or WebDAV bucket.")
             }
         }
         LazyColumn(Modifier.padding(padding)) {
@@ -115,6 +118,9 @@ fun ProfileFormScreen(
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val askLocalNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         pending?.invoke(); pending = null
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        tree?.let(viewModel::pickFolder)
     }
     fun withLocalNetwork(action: () -> Unit) {
         val needs = Build.VERSION.SDK_INT >= 37 &&
@@ -159,7 +165,16 @@ fun ProfileFormScreen(
                 }
             }
 
-            viewModel.scheme.allFields.forEach { field ->
+            if (viewModel.scheme == StorageScheme.FOLDER) {
+                val tree = viewModel.values["tree"]?.takeIf { it.isNotBlank() } // selectScheme fills ""
+                Text(
+                    tree?.let { FolderScanner.displayName(Uri.parse(it)) } ?: "No folder chosen",
+                    Modifier.padding(bottom = 8.dp)
+                )
+                OutlinedButton(onClick = { pickFolder.launch(null) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (tree == null) "Choose folder" else "Choose another folder")
+                }
+            } else viewModel.scheme.allFields.forEach { field ->
                 OutlinedTextField(
                     value = viewModel.values[field.key].orEmpty(),
                     onValueChange = { viewModel.values[field.key] = it },
@@ -174,8 +189,10 @@ fun ProfileFormScreen(
             if (status == "") LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
             else if (status != null) Text(status, Modifier.padding(vertical = 8.dp))
 
-            FilledTonalButton(onClick = { withLocalNetwork(viewModel::test) }, enabled = status != "", modifier = Modifier.fillMaxWidth()) {
-                Text("Test connection")
+            if (viewModel.scheme != StorageScheme.FOLDER) {
+                FilledTonalButton(onClick = { withLocalNetwork(viewModel::test) }, enabled = status != "", modifier = Modifier.fillMaxWidth()) {
+                    Text("Test connection")
+                }
             }
             Button(onClick = { withLocalNetwork { viewModel.save(onDone) } }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Text("Save")

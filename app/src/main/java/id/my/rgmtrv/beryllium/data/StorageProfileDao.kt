@@ -17,6 +17,9 @@ interface StorageProfileDao {
     @Query("SELECT id FROM storage_profiles")
     suspend fun ids(): List<Long>
 
+    @Query("SELECT id FROM storage_profiles WHERE scheme = :scheme")
+    suspend fun idsOfScheme(scheme: String): List<Long>
+
     @Insert
     suspend fun insert(profile: StorageProfileEntity): Long
 

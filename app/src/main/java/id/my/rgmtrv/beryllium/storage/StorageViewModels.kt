@@ -1,6 +1,8 @@
 package id.my.rgmtrv.beryllium.storage
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -13,7 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 fun Application.profileRepository() = AppDatabase.getInstance(this).let {
-    StorageProfileRepository(it.storageProfileDao(), it.bookDao())
+    StorageProfileRepository(it.storageProfileDao(), it.bookDao(), this)
 }
 
 class ProfilesViewModel(application: Application) : AndroidViewModel(application) {
@@ -52,6 +54,15 @@ class ProfileFormViewModel(application: Application) : AndroidViewModel(applicat
         val missing = buildList { if (name.isBlank()) add("Name"); addAll(scheme.missing(values)) }
         if (missing.isNotEmpty()) status = "Missing: ${missing.joinToString()}"
         return missing.isEmpty()
+    }
+
+    /** From the folder picker: keep read access across restarts and name the profile after the folder. */
+    fun pickFolder(tree: Uri) {
+        getApplication<Application>().contentResolver
+            .takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        values["tree"] = tree.toString()
+        if (name.isBlank()) name = FolderScanner.displayName(tree)
+        status = null
     }
 
     fun test() {

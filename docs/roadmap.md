@@ -30,7 +30,7 @@ The `:core` module's native libraries and Kotlin bindings are generated (and git
 - [x] Storage profiles: form per scheme (B2 / S3 / WebDAV), test via `check()`, whole config AES-GCM encrypted with an Android Keystore key and stored in Room
 - [x] `BookSource.Remote(profileId, path)` replaces the unused `S3` variant
 - [x] Remote book grid: `get_books_meta_streamer` streams title, author and cover
-- [x] Open: download to `cacheDir/remote/<fingerprint>.epub`, then open it like a local file. Progress stays keyed by `BookIdentifier` (EPUB identifier, else content hash), so a book read locally and from the cloud shares its position
+- [x] Open: download to `cacheDir/remote/<fingerprint>.epub`, then open it like a local file. Progress is keyed by the book's identity (`BookIdentifier`: EPUB identifier, else content hash), so every copy of a book shares its position (restored in M6)
   - shortcut: `get_book` buffers the whole file in memory; switch to a streaming write if large EPUBs cause trouble
 - [ ] Core: `get_epub_streamer` snapshots the scan before it finishes, and the scan swallows listing errors. The app works around both (waits for the count stream, calls `check()` first); fix them in core
 - Later: presigned URL with range reads (no download, but no offline reading), profile editing, cache eviction
@@ -53,7 +53,9 @@ The `:core` module's native libraries and Kotlin bindings are generated (and git
 - [x] Keep screen on, volume-key paging (paged layout only; Readium 3.4 can't page by screen in scroll mode)
 
 ## M6: Local folders
-- [ ] SAF tree folders, WorkManager scanner, dedupe by fingerprint
+- [x] Folders picked with the system picker are a "Folder" storage kind: own chip, rescanned on launch and by Sync, unchanged files skipped by size + modified time
+- [x] Copies of a book (folder, Add EPUB, cloud) keep their own tiles but share one reading position (`books.identity`, DB v4)
+- Later: merge copies into one tile; cloud identity is a guess from the core (first `dc:identifier`) until the book is opened
 
 ## M7: Annotations
 - [ ] Bookmarks (table already exists), highlights and notes, TOC / bookmarks / highlights drawer, export

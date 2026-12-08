@@ -7,9 +7,12 @@ import androidx.room.PrimaryKey
 /**
  * One row per book in the library (the "books" table).
  *
- * [id]: local books use BookIdentifier (EPUB identifier, else a content hash);
- * remote books use "remote:<profileId>:<path>", one row per file. The reader
- * is handed this id, so progress always matches its library row.
+ * [id]: Add-EPUB books use BookIdentifier (EPUB identifier, else a content hash);
+ * cloud and folder books use "remote:<profileId>:<path>" / "folder:<profileId>:<docId>",
+ * one row per file.
+ *
+ * [identity]: the book itself (BookIdentifier). Reading progress is keyed by it, so
+ * every copy of a book shares one position; null until known, then the row id is used.
  *
  * Sync only rewrites the metadata columns (title, author, cover, fingerprint);
  * [dateAdded], [lastOpened] and [finishedAt] belong to the user.
@@ -25,5 +28,6 @@ data class BookEntity(
     val lastOpened: Long?,
     val profileId: Long? = null,   // storage profile for remote books, null for local
     val fingerprint: String? = null, // core's change key for remote files
-    val finishedAt: Long? = null
+    val finishedAt: Long? = null,
+    val identity: String? = null
 )

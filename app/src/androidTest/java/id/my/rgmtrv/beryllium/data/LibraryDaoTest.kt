@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -70,5 +71,42 @@ class LibraryDaoTest {
         cats.link(listOf(BookCategoryEntity("remote:1:a.epub", id)))
         db.bookDao().deleteProfileBooks(1)
         assertTrue(cats.links().first().isEmpty()) // cascades with the book
+    }
+
+    private fun progress(key: String, p: Double) = ReadingProgressEntity(key, "{}", 1, totalProgression = p)
+
+    @Test
+    fun copiesOfABookShareProgress() = runBlocking {
+        val dao = db.bookDao()
+        dao.upsertMetadata(remote("Cloud", "1").copy(identity = "urn:isbn:1"))
+        dao.upsertMetadata(remote("Folder", "1").copy(id = "folder:2:x", profileId = 2, identity = "urn:isbn:1"))
+        db.readingProgressDao().save(progress("urn:isbn:1", 0.4))
+        assertEquals(listOf(0.4, 0.4), dao.libraryBooks().first().map { it.progress })
+    }
+
+    @Test
+    fun adoptIdentityMovesProgressFromTheRowKey() = runBlocking {
+        val dao = db.bookDao()
+        dao.upsertMetadata(remote("A", "1")) // pre-M6 row: no identity, progress under the row id
+        db.readingProgressDao().save(progress("remote:1:a.epub", 0.3))
+
+        dao.adoptIdentity("remote:1:a.epub", "urn:isbn:1")
+
+        assertEquals("urn:isbn:1", dao.getBook("remote:1:a.epub")!!.identity)
+        assertEquals(0.3, db.readingProgressDao().get("urn:isbn:1")!!.totalProgression)
+        assertNull(db.readingProgressDao().get("remote:1:a.epub"))
+    }
+
+    @Test
+    fun adoptIdentityKeepsExistingIdentityProgress() = runBlocking {
+        val dao = db.bookDao()
+        dao.upsertMetadata(remote("A", "1"))
+        db.readingProgressDao().save(progress("remote:1:a.epub", 0.3))
+        db.readingProgressDao().save(progress("urn:isbn:1", 0.8)) // read further in another copy
+
+        dao.adoptIdentity("remote:1:a.epub", "urn:isbn:1")
+
+        assertEquals(0.8, db.readingProgressDao().get("urn:isbn:1")!!.totalProgression)
+        assertEquals(0.8, dao.libraryBooks().first().single().progress)
     }
 }
