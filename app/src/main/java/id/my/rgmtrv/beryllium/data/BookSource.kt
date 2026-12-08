@@ -13,8 +13,7 @@ sealed class BookSource {
     @Serializable
     data class Local(val uri: String) : BookSource()
 
+    /** A file in a storage profile; [path] is relative to the profile's root folder. */
     @Serializable
-    data class S3(val bucket: String, val key: String) : BookSource()
-
-    // Add WebDav, GoogleDrive, etc. here later, following the same shape.
+    data class Remote(val profileId: Long, val path: String) : BookSource()
 }

@@ -45,11 +45,10 @@ class PublicationRepository(context: Context) {
                         IllegalArgumentException("Not a usable file Uri: ${source.uri}")
                     )
 
-            is BookSource.S3 ->
-                // TODO: generate a presigned GET URL for source.bucket/source.key
-                // (via your backend, or the AWS SDK) and convert it with toAbsoluteUrl().
+            is BookSource.Remote ->
+                // Remote books are downloaded first (RemoteBookCache) and opened as Local files.
                 return Result.failure(
-                    UnsupportedOperationException("S3 sources aren't wired up yet")
+                    UnsupportedOperationException("Download remote books before opening them")
                 )
         }
 

@@ -48,7 +48,7 @@ import org.readium.r2.shared.util.mediatype.MediaType
  * hands plain values down to ReaderScreenContent.
  */
 @Composable
-fun ReaderScreen(viewModel: EpubViewModel) {
+fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
     val uiState by viewModel.uiState.collectAsState()
     val themeId by viewModel.themeId.collectAsState()
     val alignTypeStr by viewModel.alignType.collectAsState()
@@ -74,6 +74,7 @@ fun ReaderScreen(viewModel: EpubViewModel) {
         uiState = uiState,
         onPickFile = pickFile,
         onLocatorChanged = viewModel::saveProgress,
+        onBack = onBack,
         selectedThemeId = themeId,
         onThemeSelected = viewModel::setThemeId,
         selectedAlign = alignType,
@@ -90,6 +91,7 @@ fun ReaderScreenContent(
     uiState: EpubUiState,
     onPickFile: () -> Unit,
     onLocatorChanged: (Locator) -> Unit,
+    onBack: () -> Unit = {},
     selectedThemeId: String = "sepia",
     onThemeSelected: (String) -> Unit = {},
     selectedAlign: AlignType = AlignType.LEFT,
@@ -133,7 +135,7 @@ fun ReaderScreenContent(
                     chapters = uiState.chapters,
                     positions = uiState.positions,
                     onLocatorChanged = onLocatorChanged,
-                    onBackClick = { /* Handle back if needed or navigate up */ },
+                    onBackClick = onBack,
                     onSettingsClick = { showSettings = !showSettings }
                 )
 
