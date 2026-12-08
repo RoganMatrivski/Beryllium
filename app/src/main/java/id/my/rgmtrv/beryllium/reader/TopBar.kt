@@ -14,6 +14,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
@@ -60,6 +65,10 @@ fun ReaderTopAppBar(
     matchLabel: String? = null,
     onMatchLabelClick: () -> Unit = {},
     onTocClick: () -> Unit = {},
+    /** Whether this page has a bookmark; null hides the button. */
+    isBookmarked: Boolean? = null,
+    onBookmarkClick: () -> Unit = {},
+    onExportClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     onReaderSettingsClick: () -> Unit = {},
     onMoreClick: () -> Unit = {},
@@ -103,6 +112,14 @@ fun ReaderTopAppBar(
                     }
                 },
                 actions = {
+                    if (isBookmarked != null) {
+                        IconButton(onClick = onBookmarkClick) {
+                            Icon(
+                                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                                contentDescription = if (isBookmarked) "Remove bookmark" else "Add bookmark"
+                            )
+                        }
+                    }
                     IconButton(onClick = onTocClick) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.List,
@@ -121,11 +138,20 @@ fun ReaderTopAppBar(
                             contentDescription = "Reader edit"
                         )
                     }
-                    IconButton(onClick = onMoreClick) {
-                        Icon(
-                            imageVector = Icons.Outlined.MoreVert,
-                            contentDescription = "More"
-                        )
+                    Box {
+                        var menuOpen by remember { mutableStateOf(false) }
+                        IconButton(onClick = { menuOpen = true; onMoreClick() }) {
+                            Icon(
+                                imageVector = Icons.Outlined.MoreVert,
+                                contentDescription = "More"
+                            )
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Export annotations") },
+                                onClick = { menuOpen = false; onExportClick() }
+                            )
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior

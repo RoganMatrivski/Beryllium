@@ -14,22 +14,36 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 @Database(
     entities = [
-        BookEntity::class, BookmarkEntity::class, ReadingProgressEntity::class, StorageProfileEntity::class,
+        BookEntity::class, AnnotationEntity::class, ReadingProgressEntity::class, StorageProfileEntity::class,
         CategoryEntity::class, BookCategoryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true // app/schemas; versions after 3 need real migrations
 )
 @TypeConverters(BookSourceConverter::class)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun bookDao(): BookDao
-    abstract fun bookmarkDao(): BookmarkDao
+    abstract fun annotationDao(): AnnotationDao
     abstract fun readingProgressDao(): ReadingProgressDao
     abstract fun storageProfileDao(): StorageProfileDao
     abstract fun categoryDao(): CategoryDao
 
     companion object {
+        /** Replaces the never-used bookmarks table with annotations keyed by book identity. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS bookmarks")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `annotations` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`bookIdentity` TEXT NOT NULL, `kind` TEXT NOT NULL, `locatorJson` TEXT NOT NULL, `text` TEXT, " +
+                        "`note` TEXT, `color` TEXT, `chapter` TEXT, `progression` REAL, `createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_annotations_bookIdentity` ON `annotations` (`bookIdentity`)")
+            }
+        }
+
         /** Adds books.identity; Add-EPUB rows' ids already are their identity. */
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -49,7 +63,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "beryllium.db"
                 )
                     .fallbackToDestructiveMigrationFrom(true, 1, 2) // pre-release schemas only
-                    .addMigrations(MIGRATION_3_4)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
                     .build().also { instance = it }
             }
         }

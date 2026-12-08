@@ -3,6 +3,19 @@
 package id.my.rgmtrv.beryllium.reader
 
 import android.net.Uri
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import kotlinx.collections.immutable.toPersistentList
+import org.readium.navigator.common.DecorationListener
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -95,6 +108,17 @@ fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
     val uiState by viewModel.uiState.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val search by viewModel.search.collectAsState()
+    val annotationList by viewModel.annotations.collectAsState()
+    val annotations = remember(annotationList) {
+        AnnotationState(
+            list = annotationList,
+            toggleBookmark = viewModel::toggleBookmark,
+            addHighlight = viewModel::addHighlight,
+            update = viewModel::updateAnnotation,
+            delete = viewModel::deleteAnnotation,
+            export = viewModel::exportAnnotations
+        )
+    }
     val controller = (uiState as? EpubUiState.Ready)?.renditionState?.controller
 
     // Only while a book is on screen; leaving the reader lets the screen time out again.
@@ -143,7 +167,8 @@ fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
         onSearch = viewModel::search,
         onSelectResult = viewModel::selectResult,
         onStepResult = viewModel::stepResult,
-        onClearSearch = viewModel::clearSearch
+        onClearSearch = viewModel::clearSearch,
+        annotations = annotations
     )
 }
 
@@ -164,7 +189,8 @@ fun ReaderScreenContent(
     onSearch: (String) -> Unit = {},
     onSelectResult: (Int) -> Unit = {},
     onStepResult: (Int) -> Unit = {},
-    onClearSearch: () -> Unit = {}
+    onClearSearch: () -> Unit = {},
+    annotations: AnnotationState = AnnotationState()
 ) {
     when (uiState) {
         is EpubUiState.NoBookPicked -> {
@@ -215,7 +241,8 @@ fun ReaderScreenContent(
                 onSearch = onSearch,
                 onSelectResult = onSelectResult,
                 onStepResult = onStepResult,
-                onClearSearch = onClearSearch
+                onClearSearch = onClearSearch,
+                annotations = annotations
             )
 
             if (showSettings) {
@@ -248,19 +275,24 @@ fun ReaderContent(
     onSelectResult: (Int) -> Unit = {},
     onStepResult: (Int) -> Unit = {},
     onClearSearch: () -> Unit = {},
-    /**
-     * The page. Call onCenterTap on a tap that isn't on a link or a page-turn edge,
-     * and onFootnote(html, url) instead of jumping when a note reference is tapped.
-     */
-    book: @Composable (onCenterTap: () -> Unit, onFootnote: (String, Url) -> Unit) -> Unit = { onCenterTap, onFootnote ->
+    annotations: AnnotationState = AnnotationState(),
+    /** The page; it reports taps, footnotes, selections and highlight taps through [BookCallbacks]. */
+    book: @Composable (BookCallbacks) -> Unit = { callbacks ->
         if (renditionState != null) {
-            val centerTap = remember(onCenterTap) {
+            val centerTap = remember(callbacks) {
                 object : InputListener {
-                    override fun onTap(event: TapEvent, context: TapContext) = onCenterTap()
+                    override fun onTap(event: TapEvent, context: TapContext) = callbacks.onCenterTap()
                 }
             }
-            val footnoteOrFollow: NavigationController<*, *>.(Url, LinkContext?) -> Boolean = remember(onFootnote) {
-                { url, context -> if (context is FootnoteContext) { onFootnote(context.noteContent, url); false } else true }
+            val footnoteOrFollow: NavigationController<*, *>.(Url, LinkContext?) -> Boolean = remember(callbacks) {
+                { url, context -> if (context is FootnoteContext) { callbacks.onFootnote(context.noteContent, url); false } else true }
+            }
+            val highlightTap = remember(callbacks) {
+                object : DecorationListener<ReflowableWebDecorationLocation> {
+                    override fun onDecorationActivated(event: DecorationListener.OnActivatedEvent<ReflowableWebDecorationLocation>) {
+                        if (event.group == HIGHLIGHT_GROUP) event.decoration.id.value.toLongOrNull()?.let(callbacks.onHighlightTap)
+                    }
+                }
             }
             // Edge taps (outer 30%) turn pages in paged mode; everything else falls through.
             ReflowableWebRendition(
@@ -269,7 +301,9 @@ fun ReaderContent(
                 hyperlinkListener = defaultHyperlinkListener(
                     renditionState.controller,
                     shouldFollowReadingOrderLink = footnoteOrFollow
-                )
+                ),
+                decorationListener = highlightTap,
+                textSelectionActionModeCallback = callbacks.selectionMenu
             )
         }
     }
@@ -277,6 +311,7 @@ fun ReaderContent(
     val coroutineScope = rememberCoroutineScope()
     var currentPosition by remember { mutableIntStateOf(0) }
     var currentHref by remember { mutableStateOf("") }
+    var currentLocator by remember { mutableStateOf<Locator?>(null) }
     val controller = renditionState?.controller
 
     if (renditionState != null) {
@@ -287,6 +322,7 @@ fun ReaderContent(
                 .collectLatest { location ->
                     val locator = location.toLocator()
                     currentHref = locator.href.toString()
+                    currentLocator = locator
                     val pos = locator.locations.position
                     if (pos != null && pos > 0) {
                         currentPosition = (pos - 1).coerceIn(0, (positions.size - 1).coerceAtLeast(0))
@@ -307,6 +343,70 @@ fun ReaderContent(
     var barsVisible by remember { mutableStateOf(true) }
     var footnote by remember { mutableStateOf<Pair<String, Url>?>(null) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    var drawerTab by remember { mutableIntStateOf(0) }
+    var editingId by remember { mutableStateOf<Long?>(null) }
+    val context = LocalContext.current
+
+    val chapterAt: (String) -> String? = { href -> toc.getOrNull(currentTocIndex(toc, href))?.title }
+    val bookmarks = annotations.list.filter { !it.isHighlight }
+    val highlights = annotations.list.filter { it.isHighlight }
+    val isBookmarked = currentLocator?.let { here ->
+        bookmarkAt(bookmarks.map { it.entity.id to it.locator.spot() }, here.spot()) != null
+    }
+
+    LaunchedEffect(controller, highlights) {
+        controller ?: return@LaunchedEffect
+        controller.decorations = controller.decorations.put(
+            HIGHLIGHT_GROUP,
+            highlights.mapNotNull { a ->
+                ReflowableWebDecorationLocation(a.locator)?.let {
+                    Decoration(Decoration.Id(a.entity.id.toString()), it, Decoration.Style.Highlight(HighlightColors.argb(a.entity.color)))
+                }
+            }.toPersistentList()
+        )
+    }
+
+    // Readium swaps the WebView's own selection menu for this one, so it carries Copy as well.
+    val latestAnnotations by rememberUpdatedState(annotations)
+    val selectionMenu = remember(controller) {
+        controller?.let { c ->
+            object : ActionMode.Callback {
+                override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                    menu.add(0, MENU_HIGHLIGHT, 0, "Highlight")
+                    menu.add(0, MENU_NOTE, 1, "Note")
+                    menu.add(0, MENU_COPY, 2, "Copy")
+                    return true
+                }
+
+                override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
+
+                override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+                    coroutineScope.launch {
+                        val selection = c.currentSelection()
+                        if (selection != null) when (item.itemId) {
+                            MENU_COPY -> context.getSystemService(ClipboardManager::class.java)
+                                .setPrimaryClip(ClipData.newPlainText("Selection", selection.text))
+                            else -> {
+                                // The selection carries only href + text; borrow the visible page's position for sorting and %.
+                                val locator = selection.location.toLocator().let { l ->
+                                    currentLocator?.takeIf { it.href == l.href }
+                                        ?.let { l.copy(locations = l.locations.copy(position = it.locations.position, totalProgression = it.locations.totalProgression)) }
+                                        ?: l
+                                }
+                                val id = latestAnnotations.addHighlight(locator, selection.text, chapterAt(locator.href.toString()))
+                                if (item.itemId == MENU_NOTE) editingId = id
+                            }
+                        }
+                        c.clearSelection()
+                        mode.finish() // after reading the selection: finishing first can clear it
+                    }
+                    return true
+                }
+
+                override fun onDestroyActionMode(mode: ActionMode) {}
+            }
+        }
+    }
 
     // Jump to the selected match and highlight it; no selection clears the highlight.
     val selected = search.results.getOrNull(search.current)
@@ -325,7 +425,25 @@ fun ReaderContent(
         )
     }
 
-    val openToc: () -> Unit = { coroutineScope.launch { drawerState.open() } }
+    val openToc: () -> Unit = {
+        drawerTab = 0
+        coroutineScope.launch { drawerState.open() }
+    }
+    val openAnnotation: (Annotation) -> Unit = { a ->
+        coroutineScope.launch {
+            drawerState.close()
+            barsVisible = false
+            controller?.goTo(ReflowableWebGoLocation(a.locator))
+        }
+    }
+    val callbacks = remember(selectionMenu) {
+        BookCallbacks(
+            onCenterTap = { if (!isSearching) barsVisible = !barsVisible },
+            onFootnote = { html, url -> footnote = html to url },
+            selectionMenu = selectionMenu,
+            onHighlightTap = { editingId = it }
+        )
+    }
     BackHandler(drawerState.isOpen) { coroutineScope.launch { drawerState.close() } }
 
     // Swipes stay with the page; the drawer opens from the bars and only swipes shut.
@@ -334,28 +452,38 @@ fun ReaderContent(
         gesturesEnabled = drawerState.isOpen,
         drawerContent = {
             ModalDrawerSheet {
-                TocList(
-                    toc = toc,
-                    currentIndex = currentTocIndex(toc, currentHref),
-                    open = drawerState.targetValue == DrawerValue.Open,
-                    onEntryClick = { entry ->
-                        coroutineScope.launch {
-                            drawerState.close()
-                            barsVisible = false
-                            Url(entry.href)?.let { controller?.goTo(it) }
-                        }
+                PrimaryTabRow(selectedTabIndex = drawerTab) {
+                    listOf("Contents", "Bookmarks", "Highlights").forEachIndexed { i, label ->
+                        Tab(selected = drawerTab == i, onClick = { drawerTab = i }, text = { Text(label) })
                     }
-                )
+                }
+                when (drawerTab) {
+                    0 -> TocList(
+                        toc = toc,
+                        currentIndex = currentTocIndex(toc, currentHref),
+                        open = drawerState.targetValue == DrawerValue.Open,
+                        onEntryClick = { entry ->
+                            coroutineScope.launch {
+                                drawerState.close()
+                                barsVisible = false
+                                Url(entry.href)?.let { controller?.goTo(it) }
+                            }
+                        }
+                    )
+                    1 -> AnnotationList(bookmarks, "No bookmarks yet. Tap the bookmark icon to add one.", openAnnotation) {
+                        annotations.delete(it.entity.id)
+                    }
+                    else -> AnnotationList(highlights, "No highlights yet. Select text to highlight it.", openAnnotation) {
+                        annotations.delete(it.entity.id)
+                    }
+                }
             }
         },
         modifier = modifier
     ) {
         // Bars overlay the page, so toggling them doesn't re-paginate the book.
         Box(Modifier.fillMaxSize()) {
-            book(
-                { if (!isSearching) barsVisible = !barsVisible },
-                { html, url -> footnote = html to url }
-            )
+            book(callbacks)
 
             AnimatedVisibility(
                 visible = barsVisible,
@@ -391,6 +519,22 @@ fun ReaderContent(
                         },
                         onMatchLabelClick = { showResults = !showResults },
                         onTocClick = openToc,
+                        isBookmarked = isBookmarked,
+                        onBookmarkClick = {
+                            currentLocator?.let { annotations.toggleBookmark(it, chapterAt(it.href.toString())) }
+                        },
+                        onExportClick = {
+                            coroutineScope.launch {
+                                val file = annotations.export() ?: return@launch
+                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.exports", file)
+                                val send = Intent(Intent.ACTION_SEND)
+                                    .setType("text/markdown")
+                                    .putExtra(Intent.EXTRA_STREAM, uri)
+                                    .putExtra(Intent.EXTRA_SUBJECT, bookTitle)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                context.startActivity(Intent.createChooser(send, "Export annotations"))
+                            }
+                        },
                         onReaderSettingsClick = onSettingsClick
                     )
                     if (isSearching && showResults && search.query.isNotEmpty()) {
@@ -432,6 +576,12 @@ fun ReaderContent(
         }
     }
 
+    editingId?.let { id ->
+        annotations.list.firstOrNull { it.entity.id == id }?.let { a ->
+            AnnotationSheet(a.entity, onSave = annotations.update, onDelete = { annotations.delete(id) }, onDismiss = { editingId = null })
+        }
+    }
+
     footnote?.let { (html, url) ->
         ModalBottomSheet(onDismissRequest = { footnote = null }) {
             Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
@@ -452,6 +602,18 @@ fun ReaderContent(
 }
 
 private const val SEARCH_GROUP = "search"
+private const val HIGHLIGHT_GROUP = "highlights"
+private const val MENU_HIGHLIGHT = 1
+private const val MENU_NOTE = 2
+private const val MENU_COPY = 3
+
+/** What the page reports back to ReaderContent. */
+class BookCallbacks(
+    val onCenterTap: () -> Unit = {},
+    val onFootnote: (String, Url) -> Unit = { _, _ -> },
+    val selectionMenu: ActionMode.Callback? = null,
+    val onHighlightTap: (Long) -> Unit = {}
+)
 
 @Composable
 private fun TocList(toc: List<TocEntry>, currentIndex: Int, open: Boolean, onEntryClick: (TocEntry) -> Unit) {
@@ -459,7 +621,6 @@ private fun TocList(toc: List<TocEntry>, currentIndex: Int, open: Boolean, onEnt
     LaunchedEffect(open) {
         if (open && currentIndex >= 0) listState.scrollToItem((currentIndex - 3).coerceAtLeast(0))
     }
-    Text("Contents", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(24.dp, 20.dp))
     LazyColumn(state = listState) {
         itemsIndexed(toc) { i, entry ->
             NavigationDrawerItem(
@@ -572,7 +733,7 @@ private fun ReaderContentPreview() {
                 ChapterInfo(50, "Convoluted End"),
             ),
             positions = List(80) { Locator(href = dummyUrl, mediaType = MediaType.HTML) },
-            book = { _, _ ->
+            book = { _ ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("The book renders here")
                 }

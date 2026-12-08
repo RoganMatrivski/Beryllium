@@ -58,7 +58,10 @@ The `:core` module's native libraries and Kotlin bindings are generated (and git
 - Later: merge copies into one tile; cloud identity is a guess from the core (first `dc:identifier`) until the book is opened
 
 ## M7: Annotations
-- [ ] Bookmarks (table already exists), highlights and notes, TOC / bookmarks / highlights drawer, export
+- [x] Bookmarks and highlights (4 colours, notes) in one `annotations` table keyed by book identity, so every copy shares them (DB v5, replaces the unused `bookmarks` table)
+- [x] Selection menu (Highlight / Note / Copy); tap a highlight to recolour, annotate or delete it
+- [x] Drawer tabs: Contents / Bookmarks / Highlights; Markdown export through the share sheet
+- Later: underline style, overlapping highlights, searching annotations, per-annotation sync (M9)
 
 ## M8: Custom themes
 - [ ] Theme editor; app colors follow the reader theme

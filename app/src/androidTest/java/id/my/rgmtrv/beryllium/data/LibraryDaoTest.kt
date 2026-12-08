@@ -109,4 +109,32 @@ class LibraryDaoTest {
         assertEquals(0.8, db.readingProgressDao().get("urn:isbn:1")!!.totalProgression)
         assertEquals(0.8, dao.libraryBooks().first().single().progress)
     }
+
+    private fun note(progression: Double, kind: AnnotationKind = AnnotationKind.HIGHLIGHT) = AnnotationEntity(
+        bookIdentity = "urn:isbn:1", kind = kind, locatorJson = "{}", text = "t", progression = progression,
+        createdAt = 1, updatedAt = 1
+    )
+
+    @Test
+    fun annotationsInReadingOrderAndEditable() = runBlocking {
+        val dao = db.annotationDao()
+        val late = dao.insert(note(0.9))
+        dao.insert(note(0.1, AnnotationKind.BOOKMARK))
+        assertEquals(listOf(0.1, 0.9), dao.forBook("urn:isbn:1").first().map { it.progression })
+
+        val row = dao.forBook("urn:isbn:1").first().last()
+        dao.update(row.copy(note = "hi", color = "green"))
+        assertEquals("hi", dao.forBook("urn:isbn:1").first().last().note)
+
+        dao.delete(late)
+        assertEquals(1, dao.forBook("urn:isbn:1").first().size)
+    }
+
+    @Test
+    fun annotationsOutliveTheBookRow() = runBlocking {
+        db.bookDao().upsertMetadata(remote("A", "1").copy(identity = "urn:isbn:1"))
+        db.annotationDao().insert(note(0.5))
+        db.bookDao().deleteProfileBooks(1)
+        assertEquals(1, db.annotationDao().forBook("urn:isbn:1").first().size)
+    }
 }

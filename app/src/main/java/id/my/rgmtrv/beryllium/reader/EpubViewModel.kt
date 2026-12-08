@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalReadiumApi::class)
+@file:OptIn(ExperimentalReadiumApi::class, ExperimentalCoroutinesApi::class)
 
 package id.my.rgmtrv.beryllium.reader
 
@@ -10,7 +10,17 @@ import id.my.rgmtrv.beryllium.data.AppDatabase
 import id.my.rgmtrv.beryllium.data.BookSource
 import id.my.rgmtrv.beryllium.epub.BookIdentifier
 import id.my.rgmtrv.beryllium.epub.PublicationRepository
+import id.my.rgmtrv.beryllium.data.AnnotationEntity
+import id.my.rgmtrv.beryllium.data.AnnotationKind
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import org.readium.r2.shared.publication.services.search.search
@@ -70,6 +80,7 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
         AppDatabase.getInstance(application).readingProgressDao()
     )
     private val bookDao = AppDatabase.getInstance(application).bookDao()
+    private val annotationDao = AppDatabase.getInstance(application).annotationDao()
     private val preferencesStore = ReaderPreferencesStore(application)
     private val contentResolver = application.contentResolver
 
@@ -80,7 +91,69 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { preferencesStore.update(transform) }
     }
 
-    private var currentBookId: String? = null
+    /** The open book's identity: progress and annotations are keyed by it. */
+    private val identity = MutableStateFlow<String?>(null)
+
+    /** The open book's bookmarks and highlights, in reading order. */
+    val annotations: StateFlow<List<Annotation>> = identity
+        .flatMapLatest { id -> id?.let(annotationDao::forBook) ?: flowOf(emptyList()) }
+        .map { list ->
+            list.mapNotNull { e ->
+                runCatching { Locator.fromJSON(JSONObject(e.locatorJson)) }.getOrNull()?.let { Annotation(e, it) }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** New highlights take the colour picked last (not saved across launches). */
+    private var lastColor = HighlightColors.DEFAULT
+
+    /** Adds a bookmark on [locator]'s page, or removes the one already there. */
+    fun toggleBookmark(locator: Locator, chapter: String?) {
+        val book = identity.value ?: return
+        viewModelScope.launch {
+            val marks = annotations.value.filter { !it.isHighlight }.map { it.entity.id to it.locator.spot() }
+            val existing = bookmarkAt(marks, locator.spot())
+            if (existing != null) annotationDao.delete(existing)
+            else annotationDao.insert(newAnnotation(book, AnnotationKind.BOOKMARK, locator, chapter))
+        }
+    }
+
+    /** Saves a highlight of [text] and returns its id, or null when no book is open. */
+    suspend fun addHighlight(locator: Locator, text: String, chapter: String?): Long? {
+        val book = identity.value ?: return null
+        return annotationDao.insert(
+            newAnnotation(book, AnnotationKind.HIGHLIGHT, locator, chapter).copy(text = text, color = lastColor)
+        )
+    }
+
+    fun updateAnnotation(annotation: AnnotationEntity) {
+        annotation.color?.let { lastColor = it }
+        viewModelScope.launch { annotationDao.update(annotation.copy(updatedAt = System.currentTimeMillis())) }
+    }
+
+    fun deleteAnnotation(id: Long) {
+        viewModelScope.launch { annotationDao.delete(id) }
+    }
+
+    /** Writes the open book's annotations as Markdown under cacheDir/exports (the FileProvider's only path). */
+    suspend fun exportAnnotations(): File? {
+        val ready = _uiState.value as? EpubUiState.Ready ?: return null
+        val author = ready.publication.metadata.authors.joinToString(", ") { it.name }
+        val markdown = annotationsMarkdown(ready.bookTitle, author, annotations.value.map { it.entity })
+        return withContext(Dispatchers.IO) {
+            val dir = File(getApplication<Application>().cacheDir, "exports").apply { mkdirs() }
+            val name = ready.bookTitle.replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(80).ifBlank { "annotations" }
+            File(dir, "$name.md").apply { writeText(markdown) }
+        }
+    }
+
+    private fun newAnnotation(book: String, kind: AnnotationKind, locator: Locator, chapter: String?): AnnotationEntity {
+        val now = System.currentTimeMillis()
+        return AnnotationEntity(
+            bookIdentity = book, kind = kind, locatorJson = locator.toJSON().toString(), chapter = chapter,
+            progression = locator.locations.totalProgression, createdAt = now, updatedAt = now
+        )
+    }
 
     private val _search = MutableStateFlow(SearchState())
     val search: StateFlow<SearchState> = _search
@@ -146,7 +219,7 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
             // Progress is keyed by the book, not the row, so every copy of it shares one position.
             val identity = BookIdentifier.of(publication, uri, contentResolver)
             if (bookId != null) bookDao.adoptIdentity(bookId, identity)
-            currentBookId = identity
+            this@EpubViewModel.identity.value = identity
 
             val factory = ReflowableWebRenditionFactory(
                 application = getApplication(),
@@ -211,7 +284,7 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Persist the current position. */
     fun saveProgress(locator: Locator) {
-        val bookId = currentBookId ?: return
+        val bookId = identity.value ?: return
         viewModelScope.launch {
             progressStore.saveLocator(bookId, locator)
         }

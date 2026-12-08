@@ -31,6 +31,18 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun v4ToV5ReplacesBookmarksWithAnnotations() {
+        helper.createDatabase(DB, 4).close()
+        helper.runMigrationsAndValidate(DB, 5, true, AppDatabase.MIGRATION_4_5).use { db ->
+            db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('bookmarks', 'annotations')").use { c ->
+                assertEquals(1, c.count)
+                c.moveToFirst()
+                assertEquals("annotations", c.getString(0))
+            }
+        }
+    }
+
     private companion object {
         const val DB = "migration-test"
     }
