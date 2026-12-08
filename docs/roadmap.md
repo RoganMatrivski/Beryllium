@@ -68,10 +68,11 @@ The `:core` module's native libraries and Kotlin bindings are generated (and git
 - [x] App colors follow the reader theme (Material scheme built from it, status-bar icons flip for dark themes)
 
 ## M9: Backup and sync
-- [ ] Core `write()`
-- [ ] Backup and restore to a storage profile
-- [ ] Per-book progress, bookmarks and highlights as JSON in the bucket, last-writer-wins on `updatedAt`
-- [ ] Background sync with WorkManager
+- [x] Core `write()`, `list()`, and `NotFound` errors
+- [x] Backup snapshots (`.beryllium/backups/`) and restore (snapshot wins, later additions stay)
+- [x] Progress, bookmarks/highlights (tombstoned deletes), finished/categories and reader settings in one `.beryllium/sync.json`, last-writer-wins per item on `updatedAt` (one file instead of per-book files: 1 read + 1 write per sync)
+- [x] Background sync with WorkManager: app start, leaving the reader, after a library sync, every 6 h, Sync now
+- Later: conditional writes; purge old tombstones and snapshots; encrypt `sync.json` (notes are plain text in the bucket)
 
 ## M10: Polish
 - [ ] Accessibility, large-screen layouts, R8 rules, signing, CI
