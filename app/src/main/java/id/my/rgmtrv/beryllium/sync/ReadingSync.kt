@@ -26,6 +26,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import androidx.work.workDataOf
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import id.my.rgmtrv.beryllium.core.Error as CoreError
 
@@ -120,6 +124,7 @@ class ReadingSync(private val db: AppDatabase, private val prefs: ReaderPreferen
 
     companion object {
         const val FILE = ".beryllium/sync.json"
+        const val BACKUPS = ".beryllium/backups/"
         private val DEVICE_ONLY = setOf("keepScreenOn", "volumeKeys")
         private val json = Json { ignoreUnknownKeys = true }
 
@@ -132,8 +137,21 @@ class ReadingSyncWorker(context: Context, params: WorkerParameters) : CoroutineW
     override suspend fun doWork(): Result {
         val store = SyncStore(applicationContext)
         val target = store.target() ?: return Result.success()
+        val restore = inputData.getString(KEY_RESTORE)
         return try {
-            (applicationContext as Application).profileRepository().withCore(target) { ReadingSync.of(applicationContext).run(it) }
+            (applicationContext as Application).profileRepository().withCore(target) { core ->
+                val sync = ReadingSync.of(applicationContext)
+                if (restore != null) {
+                    // The snapshot's items are stamped now, so they beat newer changes; later additions stay.
+                    val snapshot = sync.read(core, restore) ?: error("Backup $restore is gone")
+                    sync.apply(snapshot.bumped(System.currentTimeMillis()), sync.export())
+                }
+                val merged = sync.run(core)
+                if (inputData.getBoolean(KEY_BACKUP, false)) {
+                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                    core.write("${ReadingSync.BACKUPS}backup-$stamp.json", merged.encode().toByteArray())
+                }
+            }
             store.succeeded(System.currentTimeMillis())
             Result.success()
         } catch (e: CancellationException) {
@@ -144,6 +162,11 @@ class ReadingSyncWorker(context: Context, params: WorkerParameters) : CoroutineW
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }
+
+    companion object {
+        const val KEY_BACKUP = "backup"
+        const val KEY_RESTORE = "restore"
+    }
 }
 
 object ReadingSyncScheduler {
@@ -151,9 +174,14 @@ object ReadingSyncScheduler {
     private const val PERIODIC = "reading-sync-periodic"
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    /** Runs a sync soon; queued after one that's already running, so its changes aren't missed. */
-    fun syncNow(context: Context) {
-        val request = OneTimeWorkRequestBuilder<ReadingSyncWorker>().setConstraints(online).build()
+    /**
+     * Runs a sync soon; queued after one that's already running, so its changes aren't missed.
+     * [backup] also saves a snapshot; [restore] (a backup path) merges that snapshot back in first.
+     */
+    fun syncNow(context: Context, backup: Boolean = false, restore: String? = null) {
+        val request = OneTimeWorkRequestBuilder<ReadingSyncWorker>()
+            .setInputData(workDataOf(ReadingSyncWorker.KEY_BACKUP to backup, ReadingSyncWorker.KEY_RESTORE to restore))
+            .setConstraints(online).build()
         WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 

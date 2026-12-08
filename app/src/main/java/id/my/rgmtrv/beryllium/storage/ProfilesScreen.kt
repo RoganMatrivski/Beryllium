@@ -1,5 +1,6 @@
 package id.my.rgmtrv.beryllium.storage
 
+import androidx.compose.material3.AlertDialog
 import id.my.rgmtrv.beryllium.sync.SyncState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
@@ -100,10 +101,20 @@ fun ProfilesScreen(
         LazyColumn(Modifier.padding(padding)) {
             profiles.find { it.id == sync.profileId }?.let { target ->
                 item(key = "sync") {
+                    var restoring by remember { mutableStateOf(false) }
                     SyncCard(
                         targetName = target.name, state = sync, syncing = syncing,
-                        onSyncNow = viewModel::syncNow, onStop = { viewModel.setSyncTarget(null) }
+                        onSyncNow = viewModel::syncNow, onBackUp = viewModel::backUpNow,
+                        onRestore = { viewModel.loadBackups(); restoring = true },
+                        onStop = { viewModel.setSyncTarget(null) }
                     )
+                    if (restoring) {
+                        RestoreDialog(
+                            backups = viewModel.backups,
+                            onPick = { viewModel.restore(it); restoring = false },
+                            onDismiss = { restoring = false }
+                        )
+                    }
                 }
             }
             items(profiles, key = { it.id }) { profile ->
@@ -231,7 +242,10 @@ fun ProfileFormScreen(
 
 /** Where reading data syncs to, how the last run went, and its actions. */
 @Composable
-private fun SyncCard(targetName: String, state: SyncState, syncing: Boolean, onSyncNow: () -> Unit, onStop: () -> Unit) {
+private fun SyncCard(
+    targetName: String, state: SyncState, syncing: Boolean,
+    onSyncNow: () -> Unit, onBackUp: () -> Unit, onRestore: () -> Unit, onStop: () -> Unit
+) {
     Card(Modifier.fillMaxWidth().padding(16.dp)) {
         Column(Modifier.padding(16.dp)) {
             Text("Reading data syncs to $targetName", style = MaterialTheme.typography.titleMedium)
@@ -247,9 +261,50 @@ private fun SyncCard(targetName: String, state: SyncState, syncing: Boolean, onS
             )
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = onSyncNow, enabled = !syncing) { Text("Sync now") }
+                OutlinedButton(onClick = onBackUp, enabled = !syncing) { Text("Back up now") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onRestore, enabled = !syncing) { Text("Restore…") }
                 TextButton(onClick = onStop) { Text("Stop syncing") }
             }
         }
     }
+}
+
+/** Picks a snapshot to merge back in. */
+@Composable
+private fun RestoreDialog(backups: Result<List<String>>?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Restore a backup") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "The backup's progress, highlights, categories and settings replace newer changes. " +
+                        "Anything added since the backup stays.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                when {
+                    backups == null -> Text("Loading…", Modifier.padding(top = 12.dp))
+                    backups.isFailure -> Text(
+                        "Couldn't list backups: ${backups.exceptionOrNull()?.message}",
+                        Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error
+                    )
+                    backups.getOrThrow().isEmpty() -> Text("No backups yet.", Modifier.padding(top = 12.dp))
+                    else -> backups.getOrThrow().forEach { path ->
+                        TextButton(onClick = { onPick(path) }) { Text(backupLabel(path)) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/** ".beryllium/backups/backup-20261208-180102.json" to "2026-12-08 18:01:02". */
+fun backupLabel(path: String): String {
+    val m = Regex("""backup-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.json$""").find(path) ?: return path.substringAfterLast('/')
+    val (y, mo, d, h, mi, s) = m.destructured
+    return "$y-$mo-$d $h:$mi:$s"
 }
 

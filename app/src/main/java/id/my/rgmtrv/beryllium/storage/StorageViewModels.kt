@@ -11,7 +11,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import id.my.rgmtrv.beryllium.data.AppDatabase
 import androidx.work.WorkInfo
+import id.my.rgmtrv.beryllium.sync.ReadingSync
 import id.my.rgmtrv.beryllium.sync.ReadingSyncScheduler
+import id.my.rgmtrv.beryllium.core.Error as CoreError
 import id.my.rgmtrv.beryllium.sync.SyncState
 import id.my.rgmtrv.beryllium.sync.SyncStore
 import kotlinx.coroutines.flow.SharingStarted
@@ -56,6 +58,30 @@ class ProfilesViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun syncNow() = ReadingSyncScheduler.syncNow(getApplication())
+
+    fun backUpNow() = ReadingSyncScheduler.syncNow(getApplication(), backup = true)
+
+    fun restore(path: String) = ReadingSyncScheduler.syncNow(getApplication(), restore = path)
+
+    /** Backup paths in the sync target, newest first; null while loading. */
+    var backups by mutableStateOf<Result<List<String>>?>(null)
+        private set
+
+    fun loadBackups() {
+        backups = null
+        viewModelScope.launch {
+            val target = syncStore.target() ?: return@launch
+            backups = runCatching {
+                repository.withCore(target) { core ->
+                    try {
+                        core.list(ReadingSync.BACKUPS, false).map { it.path }.filter { it.endsWith(".json") }.sortedDescending()
+                    } catch (_: CoreError.NotFound) {
+                        emptyList()
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Form state lives here so it survives rotation. */
