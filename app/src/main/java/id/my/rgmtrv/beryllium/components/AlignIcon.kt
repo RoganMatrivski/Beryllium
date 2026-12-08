@@ -34,10 +34,10 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun AlignIcon(
     alignType: AlignType,
-    backgroundColor: Color,
-    textColor: Color,
-    accentColor: Color,
     modifier: Modifier = Modifier,
+    backgroundColor: Color = Color(0xFFF3E6CE),
+    textColor: Color = Color(0xFF4A3B2A),
+    accentColor: Color = Color(0xFF8A5A2B),
     elevated: Boolean = false
 ) {
     val shape = RoundedCornerShape(30)
@@ -124,24 +124,24 @@ private fun AlignIconPreview() {
         ) {
             AlignIcon(
                 alignType = AlignType.LEFT,
+                modifier = Modifier.width(44.dp),
                 backgroundColor = Color(0xFFF3E6CE),
                 textColor = Color(0xFF4A3B2A),
-                accentColor = Color(0xFF8A5A2B),
-                modifier = Modifier.width(44.dp)
+                accentColor = Color(0xFF8A5A2B)
             )
             AlignIcon(
                 alignType = AlignType.LEFT_JUSTIFIED,
+                modifier = Modifier.width(44.dp),
                 backgroundColor = Color(0xFFF3E6CE),
                 textColor = Color(0xFF4A3B2A),
-                accentColor = Color(0xFF8A5A2B),
-                modifier = Modifier.width(44.dp)
+                accentColor = Color(0xFF8A5A2B)
             )
             AlignIcon(
                 alignType = AlignType.UNSET,
+                modifier = Modifier.width(44.dp),
                 backgroundColor = Color(0xFFF3E6CE),
                 textColor = Color(0xFF4A3B2A),
                 accentColor = Color(0xFF8A5A2B),
-                modifier = Modifier.width(44.dp),
                 elevated = true
             )
         }

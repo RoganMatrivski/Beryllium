@@ -26,10 +26,10 @@ fun AlignPicker(
     alignments: List<ReaderAlignOption>,
     selectedAlignId: AlignType,
     onAlignSelected: (ReaderAlignOption) -> Unit,
-    backgroundColor: Color,
-    textColor: Color,
-    accentColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    backgroundColor: Color = Color(0xFFF3E6CE),
+    textColor: Color = Color(0xFF4A3B2A),
+    accentColor: Color = Color(0xFF8A5A2B)
 ) {
     val scrollState = rememberScrollState()
     val fadeColor = Color.Black.copy(alpha = 0.15f)
@@ -69,13 +69,13 @@ fun AlignPicker(
             val isSelected = alignOpt.id == selectedAlignId
             AlignIcon(
                 alignType = alignOpt.id,
+                modifier = Modifier
+                    .width(56.dp)
+                    .clickable { onAlignSelected(alignOpt) },
                 backgroundColor = backgroundColor,
                 textColor = textColor,
                 accentColor = accentColor,
-                elevated = isSelected,
-                modifier = Modifier
-                    .width(56.dp)
-                    .clickable { onAlignSelected(alignOpt) }
+                elevated = isSelected
             )
         }
     }
