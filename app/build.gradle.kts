@@ -65,6 +65,7 @@ dependencies {
 
     val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)
+    androidTestImplementation(composeBom)
 
     // Material Design 3
     implementation(libs.androidx.compose.material3)
@@ -114,4 +115,5 @@ dependencies {
 
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.navigation.compose)
 }
