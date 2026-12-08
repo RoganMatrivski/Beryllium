@@ -1,5 +1,6 @@
 package id.my.rgmtrv.beryllium.storage
 
+import id.my.rgmtrv.beryllium.sync.ReadingSyncScheduler
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -107,6 +108,8 @@ class LibrarySyncWorker(context: Context, params: WorkerParameters) : CoroutineW
                 val plan = applyPlan(profileId, listing.mapValues { fingerprint(it.value).toString() })
                 fetchAll(core, profileId, plan.toFetch.map { listing.getValue(it) })
             }
+            // New books can take the finished marks and categories sync is holding for them.
+            ReadingSyncScheduler.syncNow(applicationContext)
             Result.success(workDataOf(KEY_FAILED to failed))
         } catch (e: CancellationException) {
             throw e
