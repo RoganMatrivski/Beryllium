@@ -12,6 +12,8 @@ import id.my.rgmtrv.beryllium.epub.BookIdentifier
 import id.my.rgmtrv.beryllium.epub.PublicationRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.readium.navigator.web.reflowable.ReflowableWebConfiguration
 import org.readium.navigator.web.reflowable.ReflowableWebGoLocation
@@ -51,7 +53,26 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
     private val progressStore = ReadingProgressStore(
         AppDatabase.getInstance(application).readingProgressDao()
     )
+    private val preferencesStore = ReaderPreferencesStore(application)
     private val contentResolver = application.contentResolver
+
+    val themeId: StateFlow<String> = preferencesStore.themeIdFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "sepia")
+
+    val alignType: StateFlow<String> = preferencesStore.alignTypeFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "left")
+
+    fun setThemeId(themeId: String) {
+        viewModelScope.launch {
+            preferencesStore.saveThemeId(themeId)
+        }
+    }
+
+    fun setAlignType(alignType: String) {
+        viewModelScope.launch {
+            preferencesStore.saveAlignType(alignType)
+        }
+    }
 
     private var currentBookId: String? = null
 

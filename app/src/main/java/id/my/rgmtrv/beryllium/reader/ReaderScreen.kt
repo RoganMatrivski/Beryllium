@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import id.my.rgmtrv.beryllium.components.AlignType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -49,6 +50,9 @@ import org.readium.r2.shared.util.mediatype.MediaType
 @Composable
 fun ReaderScreen(viewModel: EpubViewModel) {
     val uiState by viewModel.uiState.collectAsState()
+    val themeId by viewModel.themeId.collectAsState()
+    val alignTypeStr by viewModel.alignType.collectAsState()
+    val alignType = try { AlignType.valueOf(alignTypeStr.uppercase()) } catch (_: Exception) { AlignType.LEFT }
 
     val pickFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -69,7 +73,11 @@ fun ReaderScreen(viewModel: EpubViewModel) {
     ReaderScreenContent(
         uiState = uiState,
         onPickFile = pickFile,
-        onLocatorChanged = viewModel::saveProgress
+        onLocatorChanged = viewModel::saveProgress,
+        selectedThemeId = themeId,
+        onThemeSelected = viewModel::setThemeId,
+        selectedAlign = alignType,
+        onAlignSelected = { viewModel.setAlignType(it.name.lowercase()) }
     )
 }
 
@@ -81,7 +89,11 @@ fun ReaderScreen(viewModel: EpubViewModel) {
 fun ReaderScreenContent(
     uiState: EpubUiState,
     onPickFile: () -> Unit,
-    onLocatorChanged: (Locator) -> Unit
+    onLocatorChanged: (Locator) -> Unit,
+    selectedThemeId: String = "sepia",
+    onThemeSelected: (String) -> Unit = {},
+    selectedAlign: AlignType = AlignType.LEFT,
+    onAlignSelected: (AlignType) -> Unit = {}
 ) {
     when (uiState) {
         is EpubUiState.NoBookPicked -> {
@@ -112,14 +124,35 @@ fun ReaderScreenContent(
         }
 
         is EpubUiState.Ready -> {
-            ReaderContent(
-                bookTitle = uiState.bookTitle,
-                renditionState = uiState.renditionState,
-                chapters = uiState.chapters,
-                positions = uiState.positions,
-                onLocatorChanged = onLocatorChanged,
-                onBackClick = { /* Handle back if needed or navigate up */ }
-            )
+            var showSettings by remember { mutableStateOf(false) }
+
+            Box(Modifier.fillMaxSize()) {
+                ReaderContent(
+                    bookTitle = uiState.bookTitle,
+                    renditionState = uiState.renditionState,
+                    chapters = uiState.chapters,
+                    positions = uiState.positions,
+                    onLocatorChanged = onLocatorChanged,
+                    onBackClick = { /* Handle back if needed or navigate up */ },
+                    onSettingsClick = { showSettings = !showSettings }
+                )
+
+                if (showSettings) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 64.dp),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        ReaderSettings(
+                            selectedThemeId = selectedThemeId,
+                            onThemeSelected = onThemeSelected,
+                            selectedAlign = selectedAlign,
+                            onAlignSelected = onAlignSelected
+                        )
+                    }
+                }
+            }
         }
     }
 }

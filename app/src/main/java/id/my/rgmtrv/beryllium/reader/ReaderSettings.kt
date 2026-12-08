@@ -27,6 +27,10 @@ import id.my.rgmtrv.beryllium.components.ThemePicker
 
 @Composable
 fun ReaderSettings(
+    selectedThemeId: String,
+    onThemeSelected: (String) -> Unit,
+    selectedAlign: AlignType,
+    onAlignSelected: (AlignType) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val sampleThemes = listOf(
@@ -35,7 +39,6 @@ fun ReaderSettings(
         ReaderThemeOption("dark", "Dark", Color(0xFF1C1B19), Color(0xFFE8E3D8), Color(0xFF8FB8E8)),
         ReaderThemeOption("oled", "OLED Black", Color(0xFF000000), Color(0xFFFFFFFF), Color(0xFF62B6CB))
     )
-    var selectedThemeId by remember { mutableStateOf("sepia") }
 
     Card(
         modifier = modifier
@@ -63,7 +66,7 @@ fun ReaderSettings(
             ThemePicker(
                 themes = sampleThemes,
                 selectedThemeId = selectedThemeId,
-                onThemeSelected = { selectedThemeId = it.id }
+                onThemeSelected = { onThemeSelected(it.id) }
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
@@ -77,12 +80,11 @@ fun ReaderSettings(
                 ReaderAlignOption(AlignType.LEFT_JUSTIFIED, "Left Justified"),
                 ReaderAlignOption(AlignType.UNSET, "Unset")
             )
-            var selectedAlign by remember { mutableStateOf(AlignType.LEFT) }
             val activeTheme = sampleThemes.find { it.id == selectedThemeId } ?: sampleThemes.first()
             AlignPicker(
                 alignments = sampleAlignments,
                 selectedAlignId = selectedAlign,
-                onAlignSelected = { selectedAlign = it.id },
+                onAlignSelected = { onAlignSelected(it.id) },
                 backgroundColor = activeTheme.backgroundColor,
                 textColor = activeTheme.textColor,
                 accentColor = activeTheme.linkColor
@@ -95,6 +97,14 @@ fun ReaderSettings(
 @Composable
 fun ReaderSettingsPreview() {
     MaterialTheme {
-        ReaderSettings()
+        var themeId by remember { mutableStateOf("sepia") }
+        var align by remember { mutableStateOf(AlignType.LEFT) }
+
+        ReaderSettings(
+            selectedThemeId = themeId,
+            onThemeSelected = { themeId = it },
+            selectedAlign = align,
+            onAlignSelected = { align = it }
+        )
     }
 }
