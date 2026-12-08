@@ -1,5 +1,13 @@
 package id.my.rgmtrv.beryllium.storage
 
+import id.my.rgmtrv.beryllium.sync.SyncState
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
+import android.text.format.DateUtils
 import android.net.Uri
 
 import androidx.compose.foundation.clickable
@@ -64,6 +72,8 @@ fun ProfilesScreen(
     viewModel: ProfilesViewModel = viewModel()
 ) {
     val profiles by viewModel.profiles.collectAsState()
+    val sync by viewModel.syncState.collectAsState()
+    val syncing by viewModel.syncRunning.collectAsState()
 
     Scaffold(
         topBar = {
@@ -88,10 +98,28 @@ fun ProfilesScreen(
             }
         }
         LazyColumn(Modifier.padding(padding)) {
+            profiles.find { it.id == sync.profileId }?.let { target ->
+                item(key = "sync") {
+                    SyncCard(
+                        targetName = target.name, state = sync, syncing = syncing,
+                        onSyncNow = viewModel::syncNow, onStop = { viewModel.setSyncTarget(null) }
+                    )
+                }
+            }
             items(profiles, key = { it.id }) { profile ->
+                val cloud = profile.scheme != StorageScheme.FOLDER.id
                 ListItem(
                     headlineContent = { Text(profile.name) },
-                    supportingContent = { Text(StorageScheme.of(profile.scheme).label) },
+                    supportingContent = {
+                        Column {
+                            Text(StorageScheme.of(profile.scheme).label)
+                            if (cloud && profile.id != sync.profileId) {
+                                TextButton(onClick = { viewModel.setSyncTarget(profile.id) }, contentPadding = PaddingValues(0.dp)) {
+                                    Text("Sync reading data here")
+                                }
+                            }
+                        }
+                    },
                     trailingContent = {
                         IconButton(onClick = { viewModel.delete(profile.id) }) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete ${profile.name}")
@@ -200,3 +228,28 @@ fun ProfileFormScreen(
         }
     }
 }
+
+/** Where reading data syncs to, how the last run went, and its actions. */
+@Composable
+private fun SyncCard(targetName: String, state: SyncState, syncing: Boolean, onSyncNow: () -> Unit, onStop: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Reading data syncs to $targetName", style = MaterialTheme.typography.titleMedium)
+            val status = when {
+                syncing -> "Syncing…"
+                state.lastError != null -> "Last sync failed: ${state.lastError}"
+                state.lastSyncAt != null -> "Last synced " + DateUtils.getRelativeTimeSpanString(state.lastSyncAt)
+                else -> "Not synced yet"
+            }
+            Text(
+                status, style = MaterialTheme.typography.bodyMedium,
+                color = if (state.lastError != null && !syncing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = onSyncNow, enabled = !syncing) { Text("Sync now") }
+                TextButton(onClick = onStop) { Text("Stop syncing") }
+            }
+        }
+    }
+}
+

@@ -1,5 +1,6 @@
 package id.my.rgmtrv.beryllium.library
 
+import id.my.rgmtrv.beryllium.sync.ReadingSyncScheduler
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -137,6 +138,7 @@ class LibraryViewModel(application: Application, savedStateHandle: SavedStateHan
     // Folders are cheap to rescan (unchanged files are skipped), so catch up on every launch.
     init {
         viewModelScope.launch { profileRepository.folderIds().forEach { LibrarySync.enqueue(getApplication(), it) } }
+        ReadingSyncScheduler.syncNow(getApplication())
     }
 
     /** Syncs the filtered profile, or every profile. */

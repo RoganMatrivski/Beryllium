@@ -28,6 +28,8 @@ data class CategoryEntity(
 )
 data class BookCategoryEntity(val bookId: String, val categoryId: Long)
 
+data class IdentityCategory(val identity: String, val name: String)
+
 @Dao
 interface CategoryDao {
 
@@ -43,6 +45,16 @@ interface CategoryDao {
 
     @Query("SELECT id FROM categories WHERE name = :name")
     suspend fun idOf(name: String): Long?
+
+    /** Category names per book identity (books without one are left out). */
+    @Query(
+        "SELECT b.identity AS identity, c.name AS name FROM book_categories bc " +
+            "JOIN books b ON b.id = bc.bookId JOIN categories c ON c.id = bc.categoryId WHERE b.identity IS NOT NULL"
+    )
+    suspend fun namesByIdentity(): List<IdentityCategory>
+
+    @Query("DELETE FROM book_categories WHERE bookId IN (:bookIds)")
+    suspend fun unlinkAll(bookIds: List<String>)
 
     @Query("SELECT bookId FROM book_categories WHERE categoryId = :id")
     suspend fun bookIdsIn(id: Long): List<String>

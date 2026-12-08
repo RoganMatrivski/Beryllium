@@ -2,6 +2,7 @@
 
 package id.my.rgmtrv.beryllium.reader
 
+import id.my.rgmtrv.beryllium.sync.ReadingSyncScheduler
 import android.net.Uri
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -105,6 +106,9 @@ import org.readium.r2.shared.util.mediatype.MediaType
  */
 @Composable
 fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
+    // Leaving the reader pushes this session's progress and annotations.
+    val appContext = LocalContext.current.applicationContext
+    DisposableEffect(Unit) { onDispose { ReadingSyncScheduler.syncNow(appContext) } }
     val uiState by viewModel.uiState.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val search by viewModel.search.collectAsState()

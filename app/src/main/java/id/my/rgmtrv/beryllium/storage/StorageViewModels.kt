@@ -10,7 +10,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import id.my.rgmtrv.beryllium.data.AppDatabase
+import androidx.work.WorkInfo
+import id.my.rgmtrv.beryllium.sync.ReadingSyncScheduler
+import id.my.rgmtrv.beryllium.sync.SyncState
+import id.my.rgmtrv.beryllium.sync.SyncStore
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -24,10 +29,33 @@ class ProfilesViewModel(application: Application) : AndroidViewModel(application
     val profiles = repository.profiles
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val syncStore = SyncStore(application)
+    val syncState = syncStore.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SyncState(null, null, null))
+    val syncRunning = ReadingSyncScheduler.running(application)
+        .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     fun delete(id: Long) {
         LibrarySync.cancel(getApplication(), id)
-        viewModelScope.launch { repository.delete(id) }
+        viewModelScope.launch {
+            if (syncStore.target() == id) setSyncTarget(null)
+            repository.delete(id)
+        }
     }
+
+    /** Sync reading data to [id], or stop syncing with null. */
+    fun setSyncTarget(id: Long?) {
+        viewModelScope.launch {
+            syncStore.setTarget(id)
+            if (id == null) ReadingSyncScheduler.cancel(getApplication())
+            else {
+                ReadingSyncScheduler.schedulePeriodic(getApplication())
+                ReadingSyncScheduler.syncNow(getApplication())
+            }
+        }
+    }
+
+    fun syncNow() = ReadingSyncScheduler.syncNow(getApplication())
 }
 
 /** Form state lives here so it survives rotation. */

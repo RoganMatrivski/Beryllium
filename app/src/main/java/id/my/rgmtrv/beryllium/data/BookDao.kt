@@ -106,6 +106,14 @@ interface BookDao {
     @Query("UPDATE books SET finishedAt = :at, userUpdatedAt = :now WHERE id IN (:ids)")
     suspend fun setFinished(ids: List<String>, at: Long?, now: Long = System.currentTimeMillis())
 
+    // --- Sync ---
+
+    @Query("SELECT * FROM books WHERE identity IS NOT NULL")
+    suspend fun identified(): List<BookEntity>
+
+    @Query("SELECT id FROM books WHERE identity = :identity")
+    suspend fun idsOf(identity: String): List<String>
+
     /** Marks a category change on these rows, for sync. */
     @Query("UPDATE books SET userUpdatedAt = :now WHERE id IN (:ids)")
     suspend fun touch(ids: List<String>, now: Long = System.currentTimeMillis())

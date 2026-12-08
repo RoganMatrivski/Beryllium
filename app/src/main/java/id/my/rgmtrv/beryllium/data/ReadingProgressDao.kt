@@ -10,6 +10,9 @@ interface ReadingProgressDao {
     @Query("SELECT * FROM reading_progress WHERE bookId = :bookId")
     suspend fun get(bookId: String): ReadingProgressEntity?
 
+    @Query("SELECT * FROM reading_progress")
+    suspend fun all(): List<ReadingProgressEntity>
+
     @Upsert
     suspend fun save(progress: ReadingProgressEntity)
 }

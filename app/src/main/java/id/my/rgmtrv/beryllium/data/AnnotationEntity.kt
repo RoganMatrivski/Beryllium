@@ -45,6 +45,9 @@ interface AnnotationDao {
     @Query("SELECT * FROM annotations")
     suspend fun all(): List<AnnotationEntity>
 
+    @Query("SELECT * FROM annotations WHERE uid = :uid")
+    suspend fun byUid(uid: String): AnnotationEntity?
+
     @Insert
     suspend fun insert(annotation: AnnotationEntity): Long
 
