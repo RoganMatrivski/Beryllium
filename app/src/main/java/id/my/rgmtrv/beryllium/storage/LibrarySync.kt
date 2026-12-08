@@ -126,7 +126,7 @@ class LibrarySyncWorker(context: Context, params: WorkerParameters) : CoroutineW
                     parallel.withPermit {
                         try {
                             val id = remoteBookId(profileId, meta.path)
-                            val epub = core.getBookMetadata(meta.path, true, false)
+                            val epub = core.getBookMetadata(meta.path, true, false, meta.size) // listing's size skips a stat per book
                             bookDao.upsertMetadata(
                                 BookEntity(
                                     id = id,
