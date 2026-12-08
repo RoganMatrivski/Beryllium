@@ -49,8 +49,8 @@ The `:core` module's native libraries and Kotlin bindings are generated (and git
 - Later: rename categories, book detail page, grid/list toggle, sort by progress
 
 ## M5: In-book navigation
-- [ ] TOC drawer, Readium search behind the existing search bar, footnote popups
-- [ ] Keep screen on, volume-key paging
+- [x] TOC drawer, Readium search behind the existing search bar, footnote popups (only `epub:type="noteref"` links, which Readium detects)
+- [x] Keep screen on, volume-key paging (paged layout only; Readium 3.4 can't page by screen in scroll mode)
 
 ## M6: Local folders
 - [ ] SAF tree folders, WorkManager scanner, dedupe by fingerprint
