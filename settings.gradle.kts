@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Beryllium"
 include(":app")
+include(":core")

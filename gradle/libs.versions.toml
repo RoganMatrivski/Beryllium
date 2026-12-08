@@ -18,6 +18,7 @@ kotlinxSerializationJson = "1.11.0"
 materialIconsCore = "1.7.8"
 adaptive = "1.1.0"
 datastorePreferences = "1.1.2"
+kotlinxCoroutines = "1.11.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -59,10 +60,12 @@ room_guava = { group = "androidx.room", name = "room-guava", version.ref = "room
 room_testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
 room_paging = { group = "androidx.room", name = "room-paging", version.ref = "room" }
 
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 kotlinx_serialization_json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
 org-jetbrains-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

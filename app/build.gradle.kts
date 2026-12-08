@@ -48,6 +48,7 @@ kotlin {
 
 dependencies {
     implementation(libs.androidx.appcompat)
+    implementation(project(":core"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
     testImplementation(libs.junit)
