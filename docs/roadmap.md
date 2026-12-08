@@ -27,12 +27,13 @@ The `:core` module's native libraries and Kotlin bindings are generated (and git
 - [ ] Optional: OkHttp `PlatformHttpTransport` (lithium_alt has one to port)
 
 ## M2: Read a book from the cloud
-- [ ] Storage profile: form per scheme (B2 / S3 / WebDAV), test via `check()`, secrets in Keystore-backed storage, the rest in Room
-- [ ] `BookSource.Remote(profileId, path)` replaces the unused `S3` variant
-- [ ] Remote book list: `get_books_meta_streamer` streams title, author and cover
-- [ ] Open: download to `cacheDir/remote/<fingerprint>.epub`, hand it to `PublicationRepository`, key progress by fingerprint
+- [x] Storage profiles: form per scheme (B2 / S3 / WebDAV), test via `check()`, whole config AES-GCM encrypted with an Android Keystore key and stored in Room
+- [x] `BookSource.Remote(profileId, path)` replaces the unused `S3` variant
+- [x] Remote book grid: `get_books_meta_streamer` streams title, author and cover
+- [x] Open: download to `cacheDir/remote/<fingerprint>.epub`, then open it like a local file. Progress stays keyed by `BookIdentifier` (EPUB identifier, else content hash), so a book read locally and from the cloud shares its position
   - shortcut: `get_book` buffers the whole file in memory; switch to a streaming write if large EPUBs cause trouble
-  - alternative: Readium opens a presigned URL with range reads (no download, but no offline reading)
+- [ ] Core: `get_epub_streamer` snapshots the scan before it finishes, and the scan swallows listing errors. The app works around both (waits for the count stream, calls `check()` first); fix them in core
+- Later: presigned URL with range reads (no download, but no offline reading), profile editing, cache eviction
 
 ## M3: Reader settings actually apply
 - [ ] Theme and alignment flow into `ReflowableWebPreferences`; one shared theme list
