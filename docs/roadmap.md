@@ -42,9 +42,11 @@ The `:core` module's native libraries and Kotlin bindings are generated (and git
 - Later: bars overlay the page, so they cover the first and last lines while shown; per-book settings; custom fonts
 
 ## M4: Library shelf
-- [ ] Library → Reader navigation
-- [ ] Grid of local and remote books with covers and progress; sort, filter and search
-- [ ] Multi-select actions; categories
+- [x] Library → Reader navigation; the library is the home screen
+- [x] Grid of local and remote books with covers and progress; sort, filter and search; Continue reading
+- [x] Cloud storage synced into the library in the background (WorkManager); only new or changed files are re-read
+- [x] Multi-select actions; categories
+- Later: rename categories, book detail page, grid/list toggle, sort by progress
 
 ## M5: In-book navigation
 - [ ] TOC drawer, Readium search behind the existing search bar, footnote popups
