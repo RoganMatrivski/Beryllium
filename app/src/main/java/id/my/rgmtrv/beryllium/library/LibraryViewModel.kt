@@ -4,11 +4,27 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
+import id.my.rgmtrv.beryllium.Library
 import id.my.rgmtrv.beryllium.data.AppDatabase
+import id.my.rgmtrv.beryllium.data.BookCategoryEntity
+import id.my.rgmtrv.beryllium.data.BookSource
+import id.my.rgmtrv.beryllium.data.CategoryEntity
+import id.my.rgmtrv.beryllium.data.LibraryBook
 import id.my.rgmtrv.beryllium.epub.PublicationRepository
+import id.my.rgmtrv.beryllium.storage.LibrarySync
+import id.my.rgmtrv.beryllium.storage.RemoteBookCache
+import id.my.rgmtrv.beryllium.storage.profileRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface ImportState {
@@ -17,44 +33,164 @@ sealed interface ImportState {
     data class Error(val message: String) : ImportState
 }
 
-/**
- * Brain behind the (not yet built) library screen: exposes the list of books
- * and handles "add this picked file".
- */
-class LibraryViewModel(application: Application) : AndroidViewModel(application) {
+/** The library screen: book list with query, selection actions, import, sync and open. */
+class LibraryViewModel(application: Application, savedStateHandle: SavedStateHandle) : AndroidViewModel(application) {
 
     private val contentResolver = application.contentResolver
-
     private val database = AppDatabase.getInstance(application)
-    private val publicationRepository = PublicationRepository(application)
-    private val bookImporter = BookImporter(application, publicationRepository, database.bookDao())
+    private val bookDao = database.bookDao()
+    private val categoryDao = database.categoryDao()
+    private val profileRepository = application.profileRepository()
+    private val bookImporter = BookImporter(application, PublicationRepository(application), bookDao)
 
-    val books = database.bookDao().getAllBooks()
+    private val _query = MutableStateFlow(
+        LibraryQuery(source = savedStateHandle.toRoute<Library>().profileId.takeIf { it >= 0 }?.let { SourceFilter.Profile(it) } ?: SourceFilter.All)
+    )
+    val query: StateFlow<LibraryQuery> = _query
+
+    private val books = bookDao.libraryBooks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val bookCategories = categoryDao.links()
+        .map { links -> links.groupBy({ it.bookId }, { it.categoryId }).mapValues { it.value.toSet() } }
+
+    val shown: StateFlow<List<LibraryBook>> = combine(books, bookCategories, _query, ::applyQuery)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val recent: StateFlow<List<LibraryBook>> = books.map { continueReading(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val categories = categoryDao.getAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<CategoryEntity>())
+
+    val profiles = profileRepository.profiles
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val syncProgress = LibrarySync.progress(application)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val _selection = MutableStateFlow<Set<String>>(emptySet())
+    val selection: StateFlow<Set<String>> = _selection
+
+    /** Book id being downloaded before opening, if any. */
+    private val _opening = MutableStateFlow<String?>(null)
+    val opening: StateFlow<String?> = _opening
+
+    /** One-off message for a snackbar; the screen clears it after showing. */
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message
 
     private val _importState = MutableStateFlow<ImportState>(ImportState.Idle)
     val importState: StateFlow<ImportState> = _importState
 
-    /**
-     * Call straight from the file picker's callback. Takes a persistable read
-     * permission first - without it we couldn't reopen the file after a restart.
-     */
+    fun updateQuery(transform: (LibraryQuery) -> LibraryQuery) = _query.update(transform)
+
+    fun messageShown() { _message.value = null }
+
+    // --- Open ---
+
+    /** Marks the book opened and hands its file to [onReady]; remote books are downloaded first. */
+    fun open(item: LibraryBook, onReady: (Uri, String) -> Unit) {
+        if (_opening.value != null) return
+        val book = item.book
+        viewModelScope.launch {
+            _opening.value = book.id
+            try {
+                val uri = when (val source = book.source) {
+                    is BookSource.Local -> Uri.parse(source.uri)
+                    is BookSource.Remote -> profileRepository.withCore(source.profileId) { core ->
+                        Uri.fromFile(RemoteBookCache.download(getApplication(), core, source.path, book.fingerprint ?: book.id.hashCode().toString()))
+                    }
+                }
+                bookDao.markOpened(book.id, System.currentTimeMillis())
+                onReady(uri, book.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _message.value = "Couldn't open ${book.title}: ${e.message}"
+            } finally {
+                _opening.value = null
+            }
+        }
+    }
+
+    // --- Import and sync ---
+
+    /** Call straight from the file picker's callback; keeps read access across restarts. */
     fun importBook(uri: Uri) {
         viewModelScope.launch {
             _importState.value = ImportState.Importing
-
             try {
-                contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (e: SecurityException) {
                 _importState.value = ImportState.Error("Couldn't get permission to keep this file: ${e.message}")
                 return@launch
             }
-
             bookImporter.importBook(uri)
                 .onSuccess { _importState.value = ImportState.Idle }
                 .onFailure { _importState.value = ImportState.Error(it.message ?: "Could not import book") }
+        }
+    }
+
+    fun clearImportError() { _importState.value = ImportState.Idle }
+
+    /** Syncs the filtered profile, or every profile. */
+    fun sync() {
+        viewModelScope.launch {
+            val only = (_query.value.source as? SourceFilter.Profile)?.id
+            val ids = only?.let(::listOf) ?: profileRepository.ids()
+            if (ids.isEmpty()) _message.value = "No storage to sync. Add one first."
+            ids.forEach { LibrarySync.enqueue(getApplication(), it) }
+        }
+    }
+
+    // --- Selection ---
+
+    fun toggleSelected(id: String) = _selection.update { if (id in it) it - id else it + id }
+    fun clearSelection() { _selection.value = emptySet() }
+
+    private fun selected(): List<LibraryBook> = books.value.filter { it.book.id in _selection.value }
+
+    private fun withSelection(block: suspend (List<LibraryBook>) -> Unit) {
+        val items = selected()
+        clearSelection()
+        viewModelScope.launch { block(items) }
+    }
+
+    fun setFinished(finished: Boolean) = withSelection { items ->
+        bookDao.setFinished(items.map { it.book.id }, if (finished) System.currentTimeMillis() else null)
+    }
+
+    fun addToCategory(categoryId: Long) = withSelection { items ->
+        categoryDao.link(items.map { BookCategoryEntity(it.book.id, categoryId) })
+    }
+
+    fun createCategoryAndAdd(name: String) = withSelection { items ->
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return@withSelection
+        val id = categoryDao.insert(CategoryEntity(name = trimmed)).takeIf { it != -1L } ?: categoryDao.idOf(trimmed) ?: return@withSelection
+        categoryDao.link(items.map { BookCategoryEntity(it.book.id, id) })
+    }
+
+    fun removeFromCategory(categoryId: Long) = withSelection { items ->
+        categoryDao.unlink(categoryId, items.map { it.book.id })
+    }
+
+    /** Local books only: a remote book would come back on the next sync. */
+    fun removeFromLibrary() = withSelection { items ->
+        bookDao.deleteBooks(items.filter { it.book.profileId == null }.map { it.book.id })
+    }
+
+    fun clearDownloads() = withSelection { items ->
+        val removed = items.mapNotNull { it.book.fingerprint }
+            .count { RemoteBookCache.file(getApplication(), it).delete() }
+        _message.value = "Cleared $removed download${if (removed == 1) "" else "s"}"
+    }
+
+    fun deleteCategory(id: Long) {
+        viewModelScope.launch {
+            categoryDao.delete(id)
+            _query.update { if (it.categoryId == id) it.copy(categoryId = null) else it }
         }
     }
 }

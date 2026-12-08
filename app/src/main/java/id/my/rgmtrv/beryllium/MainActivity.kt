@@ -1,12 +1,9 @@
 package id.my.rgmtrv.beryllium
 
-import android.net.Uri
 import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -17,14 +14,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import id.my.rgmtrv.beryllium.reader.EpubViewModel
 import id.my.rgmtrv.beryllium.reader.ReaderScreen
-import id.my.rgmtrv.beryllium.remote.RemoteBooksScreen
+import id.my.rgmtrv.beryllium.library.LibraryScreen
 import id.my.rgmtrv.beryllium.storage.ProfileFormScreen
 import id.my.rgmtrv.beryllium.storage.ProfilesScreen
 import kotlinx.serialization.Serializable
 
+/** [profileId] preselects that storage's filter; -1 shows every source. */
+@Serializable data class Library(val profileId: Long = -1)
 @Serializable object Profiles
 @Serializable object ProfileForm
-@Serializable data class RemoteBooks(val profileId: Long)
 /** The reader shows whatever book EpubViewModel last opened, so the route has no arguments. */
 @Serializable object Reader
 
@@ -46,30 +44,25 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val nav = rememberNavController()
-                    val openBook = { uri: Uri ->
-                        viewModel.openBook(uri)
-                        nav.navigate(Reader)
-                    }
-                    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                        uri?.let(openBook)
-                    }
-
-                    NavHost(nav, startDestination = Profiles) {
+                    NavHost(nav, startDestination = Library()) {
+                        composable<Library> {
+                            LibraryScreen(
+                                onOpenBook = { uri, bookId ->
+                                    viewModel.openBook(uri, bookId)
+                                    nav.navigate(Reader)
+                                },
+                                onOpenStorage = { nav.navigate(Profiles) }
+                            )
+                        }
                         composable<Profiles> {
                             ProfilesScreen(
-                                onOpenProfile = { nav.navigate(RemoteBooks(it)) },
+                                onOpenProfile = { nav.navigate(Library(it)) },
                                 onAddProfile = { nav.navigate(ProfileForm) },
-                                onOpenLocalFile = { pickFile.launch(arrayOf("application/epub+zip")) }
+                                onBack = { nav.popBackStack() }
                             )
                         }
                         composable<ProfileForm> {
                             ProfileFormScreen(onDone = { nav.popBackStack() })
-                        }
-                        composable<RemoteBooks> {
-                            RemoteBooksScreen(
-                                onBack = { nav.popBackStack() },
-                                onOpenFile = { openBook(Uri.fromFile(it)) }
-                            )
                         }
                         composable<Reader> {
                             ReaderScreen(viewModel, onBack = { nav.popBackStack() })

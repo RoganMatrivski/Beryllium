@@ -65,7 +65,8 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
 
     private var currentBookId: String? = null
 
-    fun openBook(uri: Uri) {
+    /** [bookId]: the library row's id, so progress matches it; derived from the file when absent. */
+    fun openBook(uri: Uri, bookId: String? = null) {
         viewModelScope.launch {
             _uiState.value = EpubUiState.Loading
 
@@ -75,7 +76,7 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
 
-            val bookId = BookIdentifier.of(publication, uri, contentResolver)
+            val bookId = bookId ?: BookIdentifier.of(publication, uri, contentResolver)
             currentBookId = bookId
 
             val factory = ReflowableWebRenditionFactory(

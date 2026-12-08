@@ -1,0 +1,428 @@
+package id.my.rgmtrv.beryllium.library
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.FileDownloadOff
+import androidx.compose.material.icons.filled.LabelOff
+import androidx.compose.material.icons.filled.NewLabel
+import androidx.compose.material.icons.filled.RemoveDone
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import id.my.rgmtrv.beryllium.data.CategoryEntity
+import id.my.rgmtrv.beryllium.data.LibraryBook
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryScreen(
+    onOpenBook: (Uri, String) -> Unit,
+    onOpenStorage: () -> Unit,
+    viewModel: LibraryViewModel = viewModel()
+) {
+    val query by viewModel.query.collectAsState()
+    val shown by viewModel.shown.collectAsState()
+    val recent by viewModel.recent.collectAsState()
+    val categories by viewModel.categories.collectAsState()
+    val profiles by viewModel.profiles.collectAsState()
+    val sync by viewModel.syncProgress.collectAsState()
+    val selection by viewModel.selection.collectAsState()
+    val opening by viewModel.opening.collectAsState()
+    val message by viewModel.message.collectAsState()
+    val importState by viewModel.importState.collectAsState()
+
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); viewModel.messageShown() } }
+    LaunchedEffect(importState) {
+        (importState as? ImportState.Error)?.let { snackbar.showSnackbar(it.message); viewModel.clearImportError() }
+    }
+
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(viewModel::importBook)
+    }
+    var showCategoryDialog by remember { mutableStateOf(false) }
+    val selecting = selection.isNotEmpty()
+    BackHandler(selecting) { viewModel.clearSelection() }
+
+    val onTap = { book: LibraryBook ->
+        if (selecting) viewModel.toggleSelected(book.book.id) else viewModel.open(book, onOpenBook)
+    }
+
+    Scaffold(
+        topBar = {
+            if (selecting) {
+                SelectionBar(
+                    count = selection.size,
+                    anyLocal = shown.any { it.book.id in selection && it.book.profileId == null },
+                    categoryFilter = query.categoryId,
+                    onClose = viewModel::clearSelection,
+                    onFinished = { viewModel.setFinished(true) },
+                    onUnread = { viewModel.setFinished(false) },
+                    onCategory = { showCategoryDialog = true },
+                    onRemoveFromCategory = { query.categoryId?.let(viewModel::removeFromCategory) },
+                    onClearDownloads = viewModel::clearDownloads,
+                    onRemove = viewModel::removeFromLibrary
+                )
+            } else {
+                LibraryBar(
+                    sort = query.sort,
+                    onSort = { s -> viewModel.updateQuery { it.copy(sort = s) } },
+                    onSync = viewModel::sync,
+                    onStorage = onOpenStorage,
+                    onDeleteCategory = query.categoryId?.let { id -> { viewModel.deleteCategory(id) } }
+                )
+            }
+        },
+        floatingActionButton = {
+            if (!selecting) {
+                FloatingActionButton(onClick = { pickFile.launch(arrayOf("application/epub+zip")) }) {
+                    if (importState is ImportState.Importing) CircularProgressIndicator(Modifier.padding(8.dp))
+                    else Icon(Icons.Default.Add, contentDescription = "Add EPUB")
+                }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar) }
+    ) { padding ->
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(110.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp)
+        ) {
+            val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+
+            sync?.let { p ->
+                item(span = full) {
+                    Column(Modifier.padding(8.dp)) {
+                        if (p.total == 0) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else LinearProgressIndicator({ p.done / p.total.toFloat() }, Modifier.fillMaxWidth())
+                        Text(
+                            if (p.total == 0) "Syncing: listing books…" else "Syncing ${p.done} / ${p.total}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
+            item(span = full) {
+                OutlinedTextField(
+                    value = query.search,
+                    onValueChange = { s -> viewModel.updateQuery { it.copy(search = s) } },
+                    placeholder = { Text("Search title or author") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.search.isNotEmpty()) IconButton(onClick = { viewModel.updateQuery { it.copy(search = "") } }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(8.dp)
+                )
+            }
+
+            item(span = full) {
+                Filters(query, profiles.map { it.id to it.name }, categories) { t -> viewModel.updateQuery(t) }
+            }
+
+            // Not hidden while selecting: the grid would jump and the next tap hit the wrong book.
+            if (recent.isNotEmpty() && query.search.isBlank()) {
+                item(span = full) {
+                    Column {
+                        Text("Continue reading", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp))
+                        LazyRow {
+                            items(recent, key = { it.book.id }) { book ->
+                                BookTile(book, selected = book.book.id in selection, opening = opening == book.book.id,
+                                    onClick = { onTap(book) }, onLongClick = { viewModel.toggleSelected(book.book.id) }, modifier = Modifier.width(110.dp))
+                            }
+                        }
+                        Text("All books", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp))
+                    }
+                }
+            }
+
+            if (shown.isEmpty()) {
+                item(span = full) {
+                    Text(
+                        if (query == LibraryQuery()) "No books yet. Add an EPUB, or connect a storage and sync."
+                        else "No books match.",
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+
+            items(shown, key = { it.book.id }) { book ->
+                BookTile(
+                    book = book,
+                    selected = book.book.id in selection,
+                    opening = opening == book.book.id,
+                    onClick = { onTap(book) },
+                    onLongClick = { viewModel.toggleSelected(book.book.id) }
+                )
+            }
+        }
+    }
+
+    if (showCategoryDialog) {
+        CategoryDialog(
+            categories = categories,
+            onPick = { viewModel.addToCategory(it); showCategoryDialog = false },
+            onCreate = { viewModel.createCategoryAndAdd(it); showCategoryDialog = false },
+            onDismiss = { showCategoryDialog = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryBar(
+    sort: SortBy,
+    onSort: (SortBy) -> Unit,
+    onSync: () -> Unit,
+    onStorage: () -> Unit,
+    onDeleteCategory: (() -> Unit)?
+) {
+    var sortMenu by remember { mutableStateOf(false) }
+    TopAppBar(
+        title = { Text("Library") },
+        actions = {
+            onDeleteCategory?.let {
+                IconButton(onClick = it) { Icon(Icons.Default.DeleteSweep, contentDescription = "Delete this category") }
+            }
+            Box {
+                IconButton(onClick = { sortMenu = true }) {
+                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort, now ${sort.label}")
+                }
+                DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    SortBy.entries.forEach { s ->
+                        DropdownMenuItem(
+                            text = { Text(s.label) },
+                            leadingIcon = { if (s == sort) Icon(Icons.Default.DoneAll, contentDescription = null) },
+                            onClick = { onSort(s); sortMenu = false }
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = onSync) { Icon(Icons.Default.Sync, contentDescription = "Sync storage") }
+            IconButton(onClick = onStorage) { Icon(Icons.Default.Cloud, contentDescription = "Storage") }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionBar(
+    count: Int,
+    anyLocal: Boolean,
+    categoryFilter: Long?,
+    onClose: () -> Unit,
+    onFinished: () -> Unit,
+    onUnread: () -> Unit,
+    onCategory: () -> Unit,
+    onRemoveFromCategory: () -> Unit,
+    onClearDownloads: () -> Unit,
+    onRemove: () -> Unit
+) {
+    TopAppBar(
+        title = { Text("$count selected") },
+        navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Cancel selection") } },
+        actions = {
+            IconButton(onClick = onFinished) { Icon(Icons.Default.DoneAll, contentDescription = "Mark finished") }
+            IconButton(onClick = onUnread) { Icon(Icons.Default.RemoveDone, contentDescription = "Mark unread") }
+            IconButton(onClick = onCategory) { Icon(Icons.Default.NewLabel, contentDescription = "Add to category") }
+            if (categoryFilter != null) {
+                IconButton(onClick = onRemoveFromCategory) { Icon(Icons.Default.LabelOff, contentDescription = "Remove from this category") }
+            }
+            IconButton(onClick = onClearDownloads) { Icon(Icons.Default.FileDownloadOff, contentDescription = "Clear downloads") }
+            // Remote books would return on the next sync, so only local ones can be removed.
+            IconButton(onClick = onRemove, enabled = anyLocal) {
+                Icon(Icons.Default.Delete, contentDescription = "Remove local books from library")
+            }
+        }
+    )
+}
+
+@Composable
+private fun Filters(
+    query: LibraryQuery,
+    profiles: List<Pair<Long, String>>,
+    categories: List<CategoryEntity>,
+    update: ((LibraryQuery) -> LibraryQuery) -> Unit
+) {
+    @Composable
+    fun ChipRow(content: @Composable () -> Unit) = Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) { content() }
+
+    Column {
+        ChipRow {
+            val sources = listOf("All" to SourceFilter.All, "Local" to SourceFilter.Local) +
+                profiles.map { (id, name) -> name to SourceFilter.Profile(id) }
+            sources.forEach { (label, s) ->
+                FilterChip(selected = query.source == s, onClick = { update { it.copy(source = s) } }, label = { Text(label) })
+            }
+        }
+        ChipRow {
+            StatusFilter.entries.forEach { s ->
+                FilterChip(selected = query.status == s, onClick = { update { it.copy(status = s) } }, label = { Text(s.label) })
+            }
+        }
+        if (categories.isNotEmpty()) ChipRow {
+            categories.forEach { c ->
+                FilterChip(
+                    selected = query.categoryId == c.id,
+                    onClick = { update { it.copy(categoryId = if (it.categoryId == c.id) null else c.id) } },
+                    label = { Text(c.name) }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BookTile(
+    book: LibraryBook,
+    selected: Boolean,
+    opening: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.padding(8.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) else Modifier),
+            contentAlignment = Alignment.Center
+        ) {
+            val cover = book.book.coverImagePath
+            if (cover != null) {
+                AsyncImage(model = File(cover), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null)
+            }
+            if (opening) CircularProgressIndicator()
+            if (selected) {
+                Icon(
+                    Icons.Default.CheckCircle, contentDescription = "Selected",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(50))
+                )
+            }
+        }
+        val progress = if (book.book.finishedAt != null) 1.0 else book.progress
+        if (progress != null && progress > 0) {
+            LinearProgressIndicator({ progress.toFloat() }, Modifier.fillMaxWidth().padding(top = 4.dp))
+        }
+        Text(book.book.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        book.book.author?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun CategoryDialog(
+    categories: List<CategoryEntity>,
+    onPick: (Long) -> Unit,
+    onCreate: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add to category") },
+        text = {
+            Column {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                    items(categories, key = { it.id }) { c ->
+                        ListItem(headlineContent = { Text(c.name) }, modifier = Modifier.clickable { onPick(c.id) })
+                    }
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("New category") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text("Create and add") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
