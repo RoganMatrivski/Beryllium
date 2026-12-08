@@ -11,9 +11,12 @@ import androidx.room.TypeConverters
  * Create it once via getInstance() and share it.
  */
 @Database(
-    entities = [BookEntity::class, BookmarkEntity::class, ReadingProgressEntity::class, StorageProfileEntity::class],
-    version = 2,
-    exportSchema = false // flip to true (and set a schema dir) once you write migrations
+    entities = [
+        BookEntity::class, BookmarkEntity::class, ReadingProgressEntity::class, StorageProfileEntity::class,
+        CategoryEntity::class, BookCategoryEntity::class
+    ],
+    version = 3,
+    exportSchema = true // app/schemas; versions after 3 need real migrations
 )
 @TypeConverters(BookSourceConverter::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -22,6 +25,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bookmarkDao(): BookmarkDao
     abstract fun readingProgressDao(): ReadingProgressDao
     abstract fun storageProfileDao(): StorageProfileDao
+    abstract fun categoryDao(): CategoryDao
 
     companion object {
         @Volatile
@@ -34,7 +38,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "beryllium.db"
                 )
-                    .fallbackToDestructiveMigration(true)
+                    .fallbackToDestructiveMigrationFrom(true, 1, 2) // pre-release schemas only
                     .build().also { instance = it }
             }
         }

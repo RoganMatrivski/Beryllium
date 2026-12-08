@@ -1,0 +1,55 @@
+package id.my.rgmtrv.beryllium.data
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName = "categories", indices = [Index("name", unique = true)])
+data class CategoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String
+)
+
+/** Which books are in which categories; rows go away with either side. */
+@Entity(
+    tableName = "book_categories",
+    primaryKeys = ["bookId", "categoryId"],
+    foreignKeys = [
+        ForeignKey(BookEntity::class, ["id"], ["bookId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(CategoryEntity::class, ["id"], ["categoryId"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index("categoryId")]
+)
+data class BookCategoryEntity(val bookId: String, val categoryId: Long)
+
+@Dao
+interface CategoryDao {
+
+    @Query("SELECT * FROM categories ORDER BY name COLLATE NOCASE")
+    fun getAll(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM book_categories")
+    fun links(): Flow<List<BookCategoryEntity>>
+
+    /** Returns the new id, or -1 if the name already exists. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(category: CategoryEntity): Long
+
+    @Query("SELECT id FROM categories WHERE name = :name")
+    suspend fun idOf(name: String): Long?
+
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun link(links: List<BookCategoryEntity>)
+
+    @Query("DELETE FROM book_categories WHERE categoryId = :categoryId AND bookId IN (:bookIds)")
+    suspend fun unlink(categoryId: Long, bookIds: List<String>)
+}

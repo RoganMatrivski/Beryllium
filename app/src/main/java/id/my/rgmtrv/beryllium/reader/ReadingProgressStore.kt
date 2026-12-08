@@ -30,7 +30,8 @@ class ReadingProgressStore(private val dao: ReadingProgressDao) {
             ReadingProgressEntity(
                 bookId = bookId,
                 locatorJson = locator.toJSON().toString(),
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
+                totalProgression = locator.locations.totalProgression
             )
         )
     }
