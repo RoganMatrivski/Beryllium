@@ -13,6 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import org.readium.navigator.common.InputListener
+import org.readium.navigator.common.TapContext
+import org.readium.navigator.common.TapEvent
+import org.readium.navigator.common.defaultInputListener
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import id.my.rgmtrv.beryllium.components.AlignType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -50,9 +59,7 @@ import org.readium.r2.shared.util.mediatype.MediaType
 @Composable
 fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
     val uiState by viewModel.uiState.collectAsState()
-    val themeId by viewModel.themeId.collectAsState()
-    val alignTypeStr by viewModel.alignType.collectAsState()
-    val alignType = try { AlignType.valueOf(alignTypeStr.uppercase()) } catch (_: Exception) { AlignType.LEFT }
+    val settings by viewModel.settings.collectAsState()
 
     val pickFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -75,10 +82,8 @@ fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
         onPickFile = pickFile,
         onLocatorChanged = viewModel::saveProgress,
         onBack = onBack,
-        selectedThemeId = themeId,
-        onThemeSelected = viewModel::setThemeId,
-        selectedAlign = alignType,
-        onAlignSelected = { viewModel.setAlignType(it.name.lowercase()) }
+        settings = settings,
+        onSettingsChange = viewModel::updateSettings
     )
 }
 
@@ -86,16 +91,15 @@ fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
  * Stateless: draws whatever EpubUiState it's given. No ViewModel, no picker,
  * so it can be previewed directly.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreenContent(
     uiState: EpubUiState,
     onPickFile: () -> Unit,
     onLocatorChanged: (Locator) -> Unit,
     onBack: () -> Unit = {},
-    selectedThemeId: String = "sepia",
-    onThemeSelected: (String) -> Unit = {},
-    selectedAlign: AlignType = AlignType.LEFT,
-    onAlignSelected: (AlignType) -> Unit = {}
+    settings: ReadingSettings = ReadingSettings(),
+    onSettingsChange: ((ReadingSettings) -> ReadingSettings) -> Unit = {}
 ) {
     when (uiState) {
         is EpubUiState.NoBookPicked -> {
@@ -128,31 +132,24 @@ fun ReaderScreenContent(
         is EpubUiState.Ready -> {
             var showSettings by remember { mutableStateOf(false) }
 
-            Box(Modifier.fillMaxSize()) {
-                ReaderContent(
-                    bookTitle = uiState.bookTitle,
-                    renditionState = uiState.renditionState,
-                    chapters = uiState.chapters,
-                    positions = uiState.positions,
-                    onLocatorChanged = onLocatorChanged,
-                    onBackClick = onBack,
-                    onSettingsClick = { showSettings = !showSettings }
-                )
+            // The book opened with the saved settings; this re-lays it out live on every change.
+            LaunchedEffect(uiState.renditionState, settings) {
+                uiState.renditionState.controller?.preferences = settings.toPreferences()
+            }
 
-                if (showSettings) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = 64.dp),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        ReaderSettings(
-                            selectedThemeId = selectedThemeId,
-                            onThemeSelected = onThemeSelected,
-                            selectedAlign = selectedAlign,
-                            onAlignSelected = onAlignSelected
-                        )
-                    }
+            ReaderContent(
+                bookTitle = uiState.bookTitle,
+                renditionState = uiState.renditionState,
+                chapters = uiState.chapters,
+                positions = uiState.positions,
+                onLocatorChanged = onLocatorChanged,
+                onBackClick = onBack,
+                onSettingsClick = { showSettings = true }
+            )
+
+            if (showSettings) {
+                ModalBottomSheet(onDismissRequest = { showSettings = false }) {
+                    ReaderSettings(settings = settings, onChange = onSettingsChange)
                 }
             }
         }
@@ -174,9 +171,19 @@ fun ReaderContent(
     onLocatorChanged: (Locator) -> Unit = {},
     onBackClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
-    book: @Composable () -> Unit = {
+    /** The page; call the argument on a tap that isn't on a link or a page-turn edge. */
+    book: @Composable (onCenterTap: () -> Unit) -> Unit = { onCenterTap ->
         if (renditionState != null) {
-            ReflowableWebRendition(state = renditionState)
+            val centerTap = remember(onCenterTap) {
+                object : InputListener {
+                    override fun onTap(event: TapEvent, context: TapContext) = onCenterTap()
+                }
+            }
+            // Edge taps (outer 30%) turn pages in paged mode; everything else falls through.
+            ReflowableWebRendition(
+                state = renditionState,
+                inputListener = defaultInputListener(renditionState.controller, fallbackListener = centerTap)
+            )
         }
     }
 ) {
@@ -207,40 +214,55 @@ fun ReaderContent(
     var isSearching by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    Column(modifier.fillMaxSize()) {
-        ReaderTopAppBar(
-            title = bookTitle,
-            onBackClick = onBackClick,
-            isSearching = isSearching,
-            searchQuery = searchQuery,
-            onSearchQueryChange = { searchQuery = it },
-            onSearchOpen = { isSearching = true },
-            onSearchClose = {
-                isSearching = false
-                searchQuery = ""
-            },
-            onReaderSettingsClick = onSettingsClick
-        )
+    var barsVisible by remember { mutableStateOf(true) }
 
-        Box(Modifier.fillMaxSize().weight(1f)) {
-            book()
+    // Bars overlay the page, so toggling them doesn't re-paginate the book.
+    Box(modifier.fillMaxSize()) {
+        book { barsVisible = !barsVisible }
+
+        AnimatedVisibility(
+            visible = barsVisible,
+            enter = slideInVertically { -it } + fadeIn(),
+            exit = slideOutVertically { -it } + fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            ReaderTopAppBar(
+                title = bookTitle,
+                onBackClick = onBackClick,
+                isSearching = isSearching,
+                searchQuery = searchQuery,
+                onSearchQueryChange = { searchQuery = it },
+                onSearchOpen = { isSearching = true },
+                onSearchClose = {
+                    isSearching = false
+                    searchQuery = ""
+                },
+                onReaderSettingsClick = onSettingsClick
+            )
         }
 
         if (chapters.isNotEmpty() && positions.isNotEmpty()) {
-            BottomBar(
-                chapters = chapters,
-                currentPosition = currentPosition,
-                totalPositions = positions.size,
-                onSliderEvent = { targetPos ->
-                    currentPosition = targetPos
-                    val targetLocator = positions.getOrNull(targetPos)
-                    if (targetLocator != null && renditionState != null) {
-                        coroutineScope.launch {
-                            renditionState.controller?.goTo(ReflowableWebGoLocation(targetLocator))
+            AnimatedVisibility(
+                visible = barsVisible,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                BottomBar(
+                    chapters = chapters,
+                    currentPosition = currentPosition,
+                    totalPositions = positions.size,
+                    onSliderEvent = { targetPos ->
+                        currentPosition = targetPos
+                        val targetLocator = positions.getOrNull(targetPos)
+                        if (targetLocator != null && renditionState != null) {
+                            coroutineScope.launch {
+                                renditionState.controller?.goTo(ReflowableWebGoLocation(targetLocator))
+                            }
                         }
                     }
-                }
-            )
+                )
+            }
         }
     }
 }

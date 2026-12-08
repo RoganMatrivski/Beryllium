@@ -13,13 +13,13 @@ import id.my.rgmtrv.beryllium.epub.PublicationRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.readium.navigator.web.reflowable.ReflowableWebConfiguration
 import org.readium.navigator.web.reflowable.ReflowableWebGoLocation
 import org.readium.navigator.web.reflowable.ReflowableWebRenditionFactory
 import org.readium.navigator.web.reflowable.ReflowableWebRenditionState
-import org.readium.navigator.web.reflowable.preferences.ReflowableWebPreferences
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
@@ -56,22 +56,11 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
     private val preferencesStore = ReaderPreferencesStore(application)
     private val contentResolver = application.contentResolver
 
-    val themeId: StateFlow<String> = preferencesStore.themeIdFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "sepia")
+    val settings: StateFlow<ReadingSettings> = preferencesStore.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ReadingSettings())
 
-    val alignType: StateFlow<String> = preferencesStore.alignTypeFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "left")
-
-    fun setThemeId(themeId: String) {
-        viewModelScope.launch {
-            preferencesStore.saveThemeId(themeId)
-        }
-    }
-
-    fun setAlignType(alignType: String) {
-        viewModelScope.launch {
-            preferencesStore.saveAlignType(alignType)
-        }
+    fun updateSettings(transform: (ReadingSettings) -> ReadingSettings) {
+        viewModelScope.launch { preferencesStore.update(transform) }
     }
 
     private var currentBookId: String? = null
@@ -103,7 +92,8 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
                 ?.let { ReflowableWebGoLocation(it) }
 
             val renditionState = factory.createRenditionState(
-                initialPreferences = ReflowableWebPreferences(scroll = true),
+                // first(): the StateFlow may still hold its placeholder before DataStore loads.
+                initialPreferences = preferencesStore.settingsFlow.first().toPreferences(),
                 initialLocation = initialLocation
             ).getOrElse {
                 _uiState.value = EpubUiState.Error("Could not create rendition: $it")

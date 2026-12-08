@@ -1,0 +1,50 @@
+@file:OptIn(ExperimentalReadiumApi::class)
+
+package id.my.rgmtrv.beryllium.reader
+
+import androidx.compose.ui.graphics.toArgb
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import id.my.rgmtrv.beryllium.components.AlignType
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.readium.r2.navigator.preferences.FontFamily
+import org.readium.r2.navigator.preferences.TextAlign
+import org.readium.r2.shared.ExperimentalReadiumApi
+
+// Instrumented: ReflowableWebPreferences' static init parses colors with Android APIs.
+@RunWith(AndroidJUnit4::class)
+class ReadingSettingsTest {
+
+    @Test
+    fun mapsToReadiumPreferences() {
+        val prefs = ReadingSettings(
+            themeId = "dark", align = AlignType.LEFT_JUSTIFIED, fontFamily = FontFamily.SERIF.name,
+            fontSize = 1.25, lineHeight = 1.6, margins = 2.0, scroll = true
+        ).toPreferences()
+
+        assertEquals(ReaderThemes.of("dark").backgroundColor.toArgb(), prefs.backgroundColor?.int)
+        assertEquals(TextAlign.JUSTIFY, prefs.textAlign)
+        assertEquals(FontFamily.SERIF, prefs.fontFamily)
+        assertEquals(1.25, prefs.fontSize)
+        assertEquals(1.6, prefs.lineHeight)
+        assertEquals(2.0, prefs.minMargins)
+        assertEquals(true, prefs.scroll)
+    }
+
+    @Test
+    fun publisherDefaultsStayUnset() {
+        val prefs = ReadingSettings(align = AlignType.UNSET).toPreferences()
+        assertNull(prefs.textAlign)
+        assertNull(prefs.fontFamily)
+        assertNull(prefs.lineHeight)
+    }
+
+    @Test
+    fun jsonRoundTrip() {
+        val s = ReadingSettings("oled", AlignType.UNSET, "OpenDyslexic", 0.9, 1.4, 0.5, true)
+        assertEquals(s, Json.decodeFromString<ReadingSettings>(Json.encodeToString(s)))
+    }
+}
