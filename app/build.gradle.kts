@@ -8,7 +8,7 @@ plugins {
 android {
     namespace = "id.my.rgmtrv.beryllium"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 } // Coil 3.7 / Compose 1.13 need 37.1
     }
 
     defaultConfig {
@@ -116,4 +116,10 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.coil.compose)
+}
+// Room writes each schema version here (committed), so later versions can ship real migrations.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
