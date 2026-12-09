@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -105,7 +106,11 @@ fun BottomBar(
                     text = findCurrentChapter(chapters, currentPosition),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.clickable(onClickLabel = "Contents", onClick = onChapterClick)
+                    // Long chapter names shrink to one line so the counters always fit.
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).padding(end = 12.dp)
+                        .clickable(onClickLabel = "Contents", onClick = onChapterClick)
                 )
 
                 Row(
