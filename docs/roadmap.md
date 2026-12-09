@@ -15,8 +15,17 @@ Priority: read a book from the cloud first. Sync and backup come last.
 The `:core` module's native libraries and Kotlin bindings are generated (and gitignored), so build the core once before Gradle:
 
 1. Requirements: Rust with the Android targets (`aarch64-linux-android`, `armv7-linux-androideabi`, `i686-linux-android`, `x86_64-linux-android`), the boltffi CLI matching the core crate's `boltffi` version (0.32.1), an NDK installed through the SDK Manager, and a beryllium-core checkout.
-2. `pwsh scripts/build-core.ps1` (or `-CorePath <checkout>`, or set `BERYLLIUM_CORE`). It reads the SDK from `local.properties`, picks the newest NDK, runs `boltffi pack android --release`, and copies the outputs into `core/src/main/`.
+2. `pwsh scripts/build-core.ps1` (or `-CorePath <checkout>`, or set `BERYLLIUM_CORE`). It takes `ANDROID_HOME`/`ANDROID_NDK_HOME` from the environment if both are set (CI), otherwise reads the SDK from `local.properties` and picks the newest NDK, then runs `boltffi pack android --release`, and copies the outputs into `core/src/main/`.
 3. Re-run it after changing the core. Gradle fails with "Core native libs missing" if you skip it.
+
+CI (`.github/workflows/android.yml`) builds the core at the commit in `core.ref`, then runs `assembleDebug testDebugUnitTest lintDebug` on every push to master and on PRs. Instrumented tests (`connectedDebugAndroidTest`) are run locally only.
+
+## Releasing
+
+1. Release signing reads `BERYLLIUM_KEYSTORE`, `BERYLLIUM_STORE_PASSWORD`, `BERYLLIUM_KEY_ALIAS` and `BERYLLIUM_KEY_PASSWORD` from the environment. Locally, it can instead read a properties file named in `local.properties` as `beryllium.signing=<path>`, with keys `storePassword`, `keyAlias`, `keyPassword` and an optional `storeFile` (default: `beryllium-release.jks` next to the properties file). Without either, release builds are unsigned.
+2. GitHub secrets for the release workflow: `SIGNING_KEYSTORE_B64` (base64 of the `.jks`), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD`.
+3. If the core changed, push it and put its commit SHA in `core.ref`.
+4. Tag and push: `git tag v1.2.3 && git push origin v1.2.3`. `.github/workflows/release.yml` builds the signed, R8-minified APK (`versionName` from the tag, `versionCode` from the workflow run number) and attaches it and `mapping.txt` to a GitHub Release. Tags with a `-` (like `v1.0.0-rc1`) become pre-releases.
 
 ## M1: Core in Beryllium
 - [x] Bring the core into the app: `:core` module fed from core's `dist/android`
@@ -75,4 +84,7 @@ The `:core` module's native libraries and Kotlin bindings are generated (and git
 - Later: conditional writes; purge old tombstones and snapshots; encrypt `sync.json` (notes are plain text in the bucket)
 
 ## M10: Polish
-- [ ] Accessibility, large-screen layouts, R8 rules, signing, CI
+- [x] Accessibility: labels on icon-only controls, one TalkBack stop per book tile (title, author, progress), slider and option labels, checked at 200% font scale
+- [x] Large screens: bigger covers at >= 840dp, storage list and form capped at 640dp, "Pages per screen" (Auto / One / Two; Auto is two on a wide landscape window)
+- [x] R8 for release (`optimization { enable = true }`), keep rules for the BoltFFI bindings in `app/src/main/keepRules/`
+- [x] Release signing from env or local properties; GitHub Actions CI and tagged releases
