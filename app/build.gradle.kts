@@ -154,6 +154,8 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.work.runtime)
     implementation(libs.coil.compose)
+    implementation(libs.okhttp)
+    implementation(libs.okhttp.coroutines)
 }
 // Room writes each schema version here (committed), so later versions can ship real migrations.
 ksp {

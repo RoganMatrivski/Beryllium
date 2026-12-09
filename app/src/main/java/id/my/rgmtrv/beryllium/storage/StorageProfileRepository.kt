@@ -53,12 +53,12 @@ class StorageProfileRepository(
     /** Opens a core for a cloud profile and closes it when [block] returns. */
     suspend fun <T> withCore(id: Long, block: suspend (BerylliumCore) -> T): T {
         val (scheme, cfg) = config(id)
-        return BerylliumCore(scheme, cfg).use { block(it) }
+        return BerylliumCore(scheme, cfg, OkHttpTransport).use { block(it) }
     }
 
     /** Connects with an unsaved config; the failure carries OpenDAL's message. */
     suspend fun test(scheme: StorageScheme, cfg: Map<String, String>): Result<Unit> = runCatching {
-        BerylliumCore(scheme.id, scheme.toConfig(cfg)).use { it.check() }
+        BerylliumCore(scheme.id, scheme.toConfig(cfg), OkHttpTransport).use { it.check() }
     }
 
     private suspend fun config(id: Long): Pair<String, Map<String, String>> {
