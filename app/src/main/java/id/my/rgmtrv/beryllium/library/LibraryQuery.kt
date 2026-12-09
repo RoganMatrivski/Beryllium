@@ -18,7 +18,8 @@ data class LibraryQuery(
     val source: SourceFilter = SourceFilter.All,
     val status: StatusFilter = StatusFilter.ALL,
     val categoryId: Long? = null,
-    val groupByFolder: Boolean = false
+    val groupByFolder: Boolean = false,
+    val listView: Boolean = false
 )
 
 /**

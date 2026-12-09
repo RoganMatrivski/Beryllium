@@ -84,7 +84,12 @@ class LibraryViewModel(application: Application, savedStateHandle: SavedStateHan
     private val _importState = MutableStateFlow<ImportState>(ImportState.Idle)
     val importState: StateFlow<ImportState> = _importState
 
-    fun updateQuery(transform: (LibraryQuery) -> LibraryQuery) = _query.update(transform)
+    private val prefs = LibraryPrefs(application)
+
+    fun updateQuery(transform: (LibraryQuery) -> LibraryQuery) {
+        _query.update(transform)
+        viewModelScope.launch { prefs.save(_query.value) }
+    }
 
     fun messageShown() { _message.value = null }
 
@@ -137,6 +142,7 @@ class LibraryViewModel(application: Application, savedStateHandle: SavedStateHan
 
     // Folders are cheap to rescan (unchanged files are skipped), so catch up on every launch.
     init {
+        viewModelScope.launch { val saved = prefs.applyTo(_query.value); _query.update { saved } }
         viewModelScope.launch { profileRepository.folderIds().forEach { LibrarySync.enqueue(getApplication(), it) } }
         ReadingSyncScheduler.syncNow(getApplication())
     }

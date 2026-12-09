@@ -74,6 +74,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.platform.LocalConfiguration
@@ -147,6 +149,8 @@ fun LibraryScreen(
                     onSort = { s -> viewModel.updateQuery { it.copy(sort = s) } },
                     grouped = query.groupByFolder,
                     onToggleGroup = { viewModel.updateQuery { it.copy(groupByFolder = !it.groupByFolder) } },
+                    listView = query.listView,
+                    onToggleView = { viewModel.updateQuery { it.copy(listView = !it.listView) } },
                     onSync = viewModel::sync,
                     onStorage = onOpenStorage,
                     onDeleteCategory = query.categoryId?.let { id -> { viewModel.deleteCategory(id) } }
@@ -165,7 +169,14 @@ fun LibraryScreen(
     ) { padding ->
         LazyVerticalGrid(
             // Bigger covers on tablets / unfolded foldables (expanded width class).
-            columns = GridCells.Adaptive(if (LocalConfiguration.current.screenWidthDp >= 840) 150.dp else 110.dp),
+            // List rows take the full width on phones, two side by side on tablets.
+            columns = GridCells.Adaptive(
+                when {
+                    query.listView -> 360.dp
+                    LocalConfiguration.current.screenWidthDp >= 840 -> 150.dp
+                    else -> 110.dp
+                }
+            ),
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp)
         ) {
             val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
@@ -246,7 +257,8 @@ fun LibraryScreen(
                         selected = book.book.id in selection,
                         opening = opening == book.book.id,
                         onClick = { onTap(book) },
-                        onLongClick = { viewModel.toggleSelected(book.book.id) }
+                        onLongClick = { viewModel.toggleSelected(book.book.id) },
+                        row = query.listView
                     )
                 }
             }
@@ -270,6 +282,8 @@ private fun LibraryBar(
     onSort: (SortBy) -> Unit,
     grouped: Boolean,
     onToggleGroup: () -> Unit,
+    listView: Boolean,
+    onToggleView: () -> Unit,
     onSync: () -> Unit,
     onStorage: () -> Unit,
     onDeleteCategory: (() -> Unit)?
@@ -280,6 +294,10 @@ private fun LibraryBar(
         actions = {
             onDeleteCategory?.let {
                 IconButton(onClick = it) { Icon(Icons.Default.DeleteSweep, contentDescription = "Delete this category") }
+            }
+            IconButton(onClick = onToggleView) {
+                if (listView) Icon(Icons.Default.GridView, contentDescription = "Show as grid")
+                else Icon(Icons.AutoMirrored.Filled.ViewList, contentDescription = "Show as list")
             }
             Box {
                 IconButton(onClick = { sortMenu = true }) {
@@ -386,7 +404,8 @@ private fun BookTile(
     opening: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    row: Boolean = false
 ) {
     val progress = if (book.book.finishedAt != null) 1.0 else book.progress
     // One TalkBack stop per tile: "Title, Author, 42% read", with select as the long-press action.
@@ -396,14 +415,38 @@ private fun BookTile(
         progress != null && progress > 0 -> "${(progress * 100).toInt()}% read"
         else -> "Unread"
     }
-    Column(
-        modifier.padding(8.dp)
-            .combinedClickable(onClickLabel = "Open", onLongClickLabel = "Select", onClick = onClick, onLongClick = onLongClick)
-            .semantics(mergeDescendants = true) { this.selected = selected; stateDescription = state }
-    ) {
+    val clickable = Modifier
+        .combinedClickable(onClickLabel = "Open", onLongClickLabel = "Select", onClick = onClick, onLongClick = onLongClick)
+        .semantics(mergeDescendants = true) { this.selected = selected; stateDescription = state }
+    val cover = @Composable { m: Modifier -> BookCover(book, selected, opening, m) }
+    val text = @Composable {
+        if (progress != null && progress > 0) {
+            LinearProgressIndicator({ progress.toFloat() }, Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics {})
+        }
+        Text(book.book.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        book.book.author?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (row) {
+        Row(modifier.then(clickable).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            cover(Modifier.width(56.dp))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                text()
+                if (progress != null && progress > 0) {
+                    Text(state, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    } else {
+        Column(modifier.padding(8.dp).then(clickable)) { cover(Modifier.fillMaxWidth()); text() }
+    }
+}
+
+@Composable
+private fun BookCover(book: LibraryBook, selected: Boolean, opening: Boolean, modifier: Modifier) {
         Box(
-            Modifier
-                .fillMaxWidth()
+            modifier
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -426,14 +469,6 @@ private fun BookTile(
                 )
             }
         }
-        if (progress != null && progress > 0) {
-            LinearProgressIndicator({ progress.toFloat() }, Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics {})
-        }
-        Text(book.book.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        book.book.author?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
 }
 
 @Composable
