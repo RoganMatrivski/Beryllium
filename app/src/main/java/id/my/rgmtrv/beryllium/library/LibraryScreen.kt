@@ -74,6 +74,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -159,7 +160,8 @@ fun LibraryScreen(
         snackbarHost = { SnackbarHost(snackbar) }
     ) { padding ->
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(110.dp),
+            // Bigger covers on tablets / unfolded foldables (expanded width class).
+            columns = GridCells.Adaptive(if (LocalConfiguration.current.screenWidthDp >= 840) 150.dp else 110.dp),
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 8.dp)
         ) {
             val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }

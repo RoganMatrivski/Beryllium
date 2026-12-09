@@ -37,6 +37,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -98,7 +100,7 @@ fun ProfilesScreen(
                 Text("No storage yet. Add a folder, or a B2, S3 or WebDAV bucket.")
             }
         }
-        LazyColumn(Modifier.padding(padding)) {
+        LazyColumn(Modifier.padding(padding).readableWidth()) {
             profiles.find { it.id == sync.profileId }?.let { target ->
                 item(key = "sync") {
                     var restoring by remember { mutableStateOf(false) }
@@ -183,6 +185,7 @@ fun ProfileFormScreen(
         Column(
             Modifier
                 .padding(padding)
+                .readableWidth()
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState())
         ) {
@@ -308,3 +311,6 @@ fun backupLabel(path: String): String {
     return "$y-$mo-$d $h:$mi:$s"
 }
 
+
+/** Caps lists and forms at a readable width, centred, so they don't stretch across a tablet. */
+private fun Modifier.readableWidth() = fillMaxWidth().wrapContentWidth().widthIn(max = 640.dp)
