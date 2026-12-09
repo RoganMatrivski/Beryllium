@@ -1,0 +1,50 @@
+name: Build core
+description: JDK, Android SDK/NDK, Rust and boltffi, then build beryllium-core at core.ref into :core.
+runs:
+  using: composite
+  steps:
+    - name: Read core.ref
+      id: ref
+      shell: bash
+      run: echo "sha=$(tr -d '[:space:]' < core.ref)" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/checkout@v7
+      with:
+        repository: RoganMatrivski/beryllium-core
+        ref: ${{ steps.ref.outputs.sha }}
+        path: core-src
+
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: 21
+
+    - uses: android-actions/setup-android@v4
+
+    - name: Install NDK
+      shell: bash
+      run: |
+        sdkmanager --install "ndk;${NDK_VERSION}" > /dev/null
+        echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+      env:
+        NDK_VERSION: 30.0.16138531 # same as local builds
+
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: core-src
+
+    - uses: cargo-bins/cargo-binstall@v1.29.0
+
+    - name: Install boltffi
+      shell: bash
+      run: cargo binstall -y --locked boltffi_cli@0.32.1 # match the core's boltffi dependency
+
+    - name: Build core
+      shell: pwsh
+      run: ./scripts/build-core.ps1 -CorePath core-src
+
+    - uses: gradle/actions/setup-gradle@v6

@@ -1,5 +1,6 @@
 package id.my.rgmtrv.beryllium
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.KeyEvent
 import android.webkit.WebView
@@ -94,6 +95,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Volume keys turn pages while the reader has asked for them; otherwise they change the volume. */
+    // Public Activity API; lint flags it only because ComponentActivity re-declares it @RestrictTo.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val turn = viewModel.pageTurner ?: return super.dispatchKeyEvent(event)
         val forward = when (event.keyCode) {
