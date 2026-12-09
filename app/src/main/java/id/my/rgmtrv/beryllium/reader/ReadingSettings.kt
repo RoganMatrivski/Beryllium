@@ -7,7 +7,8 @@ import androidx.compose.ui.graphics.toArgb
 import id.my.rgmtrv.beryllium.components.AlignType
 import id.my.rgmtrv.beryllium.components.ReaderThemeOption
 import kotlinx.serialization.Serializable
-import org.readium.navigator.web.reflowable.preferences.ReflowableWebPreferences
+import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.preferences.ColumnCount
 import org.readium.r2.navigator.preferences.FontFamily
 import org.readium.r2.navigator.preferences.TextAlign
 import org.readium.r2.shared.ExperimentalReadiumApi
@@ -78,23 +79,24 @@ val ReaderFonts: List<Pair<String, String?>> = listOf(
 )
 
 /** [wide]: the window is a wide landscape one (>= 840dp), where Auto spread shows two pages. */
-fun ReadingSettings.toPreferences(wide: Boolean = false): ReflowableWebPreferences {
+fun ReadingSettings.toPreferences(wide: Boolean = false): EpubPreferences {
     val theme = theme()
-    return ReflowableWebPreferences(
+    val textAlign = when (align) {
+        AlignType.LEFT -> TextAlign.START
+        AlignType.LEFT_JUSTIFIED -> TextAlign.JUSTIFY
+        AlignType.UNSET -> null
+    }
+    return EpubPreferences(
         backgroundColor = ReadiumColor(theme.backgroundColor.toArgb()),
         textColor = ReadiumColor(theme.textColor.toArgb()),
-        linkColor = ReadiumColor(theme.linkColor.toArgb()),
-        overridePublisherColors = true,
-        textAlign = when (align) {
-            AlignType.LEFT -> TextAlign.START
-            AlignType.LEFT_JUSTIFIED -> TextAlign.JUSTIFY
-            AlignType.UNSET -> null
-        },
+        textAlign = textAlign,
         fontFamily = fontFamily?.let(::FontFamily),
         fontSize = fontSize,
         lineHeight = lineHeight,
-        minMargins = margins,
+        // Readium only applies alignment and line height with the publisher's styles off.
+        publisherStyles = textAlign == null && lineHeight == null,
+        pageMargins = margins,
         scroll = scroll,
-        columnCount = spread.columns(wide)
+        columnCount = if (spread.columns(wide) == 2) ColumnCount.TWO else ColumnCount.ONE
     )
 }

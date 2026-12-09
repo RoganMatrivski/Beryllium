@@ -96,9 +96,7 @@ dependencies {
 
     implementation(libs.readium.shared)
     implementation(libs.readium.streamer)
-    implementation(libs.readium.navigator.web.common)
-    implementation(libs.readium.navigator.web.reflowable)
-    implementation(libs.readium.navigator.web.fixedlayout)
+    implementation(libs.readium.navigator)
 
     val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)

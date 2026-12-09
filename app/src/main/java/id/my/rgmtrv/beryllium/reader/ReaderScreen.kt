@@ -15,11 +15,16 @@ import androidx.compose.material3.Tab
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
-import kotlinx.collections.immutable.toPersistentList
-import org.readium.navigator.common.DecorationListener
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -44,13 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import kotlinx.collections.immutable.persistentListOf
-import org.readium.navigator.common.Decoration
-import org.readium.navigator.common.FootnoteContext
-import org.readium.navigator.common.LinkContext
-import org.readium.navigator.common.NavigationController
-import org.readium.navigator.common.defaultHyperlinkListener
-import org.readium.navigator.web.reflowable.ReflowableWebDecorationLocation
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -67,10 +65,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import org.readium.navigator.common.InputListener
-import org.readium.navigator.common.TapContext
-import org.readium.navigator.common.TapEvent
-import org.readium.navigator.common.defaultInputListener
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,7 +77,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -91,12 +84,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
-import org.readium.navigator.web.reflowable.ReflowableWebGoLocation
-import org.readium.navigator.web.reflowable.ReflowableWebRendition
-import org.readium.navigator.web.reflowable.ReflowableWebRenditionState
+import org.readium.r2.navigator.Decoration
+import org.readium.r2.navigator.epub.EpubNavigatorFactory
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.mediatype.MediaType
@@ -124,7 +118,7 @@ fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
             export = viewModel::exportAnnotations
         )
     }
-    val controller = (uiState as? EpubUiState.Ready)?.renditionState?.controller
+    var navigator by remember { mutableStateOf<EpubNavigatorFragment?>(null) }
 
     // Only while a book is on screen; leaving the reader lets the screen time out again.
     val view = LocalView.current
@@ -133,14 +127,12 @@ fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
         onDispose { view.keepScreenOn = false }
     }
 
-    val scope = rememberCoroutineScope()
-    // shortcut: paged mode only. Readium 3.4's moveForward skips a whole resource in scroll mode
-    // and its scroll state is internal; revisit when Readium exposes scrolling by a screen.
-    DisposableEffect(settings.volumeKeys, settings.scroll, controller) {
-        if (settings.volumeKeys && !settings.scroll && controller != null) {
-            viewModel.pageTurner = { forward ->
-                scope.launch { if (forward) controller.moveForward() else controller.moveBackward() }
-            }
+    // shortcut: paged mode only. In scroll mode Readium's goForward jumps a whole chapter;
+    // revisit if volume keys should scroll by a screen there.
+    DisposableEffect(settings.volumeKeys, settings.scroll, navigator) {
+        val nav = navigator
+        if (settings.volumeKeys && !settings.scroll && nav != null) {
+            viewModel.pageTurner = { forward -> if (forward) nav.goForward() else nav.goBackward() }
         }
         onDispose { viewModel.pageTurner = null }
     }
@@ -173,7 +165,10 @@ fun ReaderScreen(viewModel: EpubViewModel, onBack: () -> Unit = {}) {
         onSelectResult = viewModel::selectResult,
         onStepResult = viewModel::stepResult,
         onClearSearch = viewModel::clearSearch,
-        annotations = annotations
+        annotations = annotations,
+        navigator = navigator,
+        onNavigator = { navigator = it },
+        resumeAt = { viewModel.resumeAt }
     )
 }
 
@@ -195,7 +190,10 @@ fun ReaderScreenContent(
     onSelectResult: (Int) -> Unit = {},
     onStepResult: (Int) -> Unit = {},
     onClearSearch: () -> Unit = {},
-    annotations: AnnotationState = AnnotationState()
+    annotations: AnnotationState = AnnotationState(),
+    navigator: EpubNavigatorFragment? = null,
+    onNavigator: (EpubNavigatorFragment?) -> Unit = {},
+    resumeAt: () -> Locator? = { null }
 ) {
     when (uiState) {
         is EpubUiState.NoBookPicked -> {
@@ -228,17 +226,19 @@ fun ReaderScreenContent(
         is EpubUiState.Ready -> {
             var showSettings by remember { mutableStateOf(false) }
 
-            // The book opened with the saved settings; this re-lays it out live on every change.
-            // Re-run on rotation too: Auto spread depends on the window shape.
+            // Re-laid out live on every change, and on rotation: Auto spread depends on the window shape.
             val config = LocalConfiguration.current
             val wide = config.screenWidthDp >= 840 && config.screenWidthDp > config.screenHeightDp
-            LaunchedEffect(uiState.renditionState, settings, wide) {
-                uiState.renditionState.controller?.preferences = settings.toPreferences(wide)
-            }
+            val preferences = remember(settings, wide) { settings.toPreferences(wide) }
 
             ReaderContent(
                 bookTitle = uiState.bookTitle,
-                renditionState = uiState.renditionState,
+                navigatorFactory = uiState.navigatorFactory,
+                navigator = navigator,
+                onNavigator = onNavigator,
+                preferences = preferences,
+                linkColor = settings.theme().linkColor.toArgb(),
+                resumeAt = resumeAt,
                 chapters = uiState.chapters,
                 positions = uiState.positions,
                 toc = uiState.toc,
@@ -271,7 +271,12 @@ fun ReaderScreenContent(
 fun ReaderContent(
     modifier: Modifier = Modifier,
     bookTitle: String = "",
-    renditionState: ReflowableWebRenditionState? = null,
+    navigatorFactory: EpubNavigatorFactory? = null,
+    navigator: EpubNavigatorFragment? = null,
+    onNavigator: (EpubNavigatorFragment?) -> Unit = {},
+    preferences: EpubPreferences = EpubPreferences(),
+    linkColor: Int = 0,
+    resumeAt: () -> Locator? = { null },
     chapters: List<ChapterInfo> = emptyList(),
     positions: List<Locator> = emptyList(),
     toc: List<TocEntry> = emptyList(),
@@ -286,33 +291,10 @@ fun ReaderContent(
     annotations: AnnotationState = AnnotationState(),
     /** The page; it reports taps, footnotes, selections and highlight taps through [BookCallbacks]. */
     book: @Composable (BookCallbacks) -> Unit = { callbacks ->
-        if (renditionState != null) {
-            val centerTap = remember(callbacks) {
-                object : InputListener {
-                    override fun onTap(event: TapEvent, context: TapContext) = callbacks.onCenterTap()
-                }
-            }
-            val footnoteOrFollow: NavigationController<*, *>.(Url, LinkContext?) -> Boolean = remember(callbacks) {
-                { url, context -> if (context is FootnoteContext) { callbacks.onFootnote(context.noteContent, url); false } else true }
-            }
-            val highlightTap = remember(callbacks) {
-                object : DecorationListener<ReflowableWebDecorationLocation> {
-                    override fun onDecorationActivated(event: DecorationListener.OnActivatedEvent<ReflowableWebDecorationLocation>) {
-                        if (event.group == HIGHLIGHT_GROUP) event.decoration.id.value.toLongOrNull()?.let(callbacks.onHighlightTap)
-                    }
-                }
-            }
-            // Edge taps (outer 30%) turn pages in paged mode; everything else falls through.
-            ReflowableWebRendition(
-                state = renditionState,
-                inputListener = defaultInputListener(renditionState.controller, fallbackListener = centerTap),
-                hyperlinkListener = defaultHyperlinkListener(
-                    renditionState.controller,
-                    shouldFollowReadingOrderLink = footnoteOrFollow
-                ),
-                decorationListener = highlightTap,
-                textSelectionActionModeCallback = callbacks.selectionMenu
-            )
+        if (navigatorFactory != null) {
+            // Paged mode keeps its own margins; scrolled text would otherwise run under the system bars.
+            val insets = if (preferences.scroll == true) Modifier.windowInsetsPadding(WindowInsets.systemBars) else Modifier
+            EpubNavigatorHost(navigatorFactory, preferences, linkColor, resumeAt, callbacks, onNavigator, insets)
         }
     }
 ) {
@@ -320,15 +302,13 @@ fun ReaderContent(
     var currentPosition by remember { mutableIntStateOf(0) }
     var currentHref by remember { mutableStateOf("") }
     var currentLocator by remember { mutableStateOf<Locator?>(null) }
-    val controller = renditionState?.controller
+    val controller = navigator
 
-    if (renditionState != null) {
+    if (controller != null) {
         // Track location changes as the reader navigates or scrolls.
-        LaunchedEffect(renditionState) {
-            snapshotFlow { renditionState.controller?.location }
-                .filterNotNull()
-                .collectLatest { location ->
-                    val locator = location.toLocator()
+        LaunchedEffect(controller) {
+            controller.currentLocator
+                .collectLatest { locator ->
                     currentHref = locator.href.toString()
                     currentLocator = locator
                     val pos = locator.locations.position
@@ -346,6 +326,8 @@ fun ReaderContent(
     }
 
     var isSearching by remember { mutableStateOf(false) }
+    var topBarHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
     var searchQuery by remember { mutableStateOf("") }
     var showResults by remember { mutableStateOf(false) }
     var barsVisible by remember { mutableStateOf(true) }
@@ -364,13 +346,11 @@ fun ReaderContent(
 
     LaunchedEffect(controller, highlights) {
         controller ?: return@LaunchedEffect
-        controller.decorations = controller.decorations.put(
-            HIGHLIGHT_GROUP,
-            highlights.mapNotNull { a ->
-                ReflowableWebDecorationLocation(a.locator)?.let {
-                    Decoration(Decoration.Id(a.entity.id.toString()), it, Decoration.Style.Highlight(HighlightColors.argb(a.entity.color)))
-                }
-            }.toPersistentList()
+        controller.applyDecorations(
+            highlights.map { a ->
+                Decoration(a.entity.id.toString(), a.locator, Decoration.Style.Highlight(HighlightColors.argb(a.entity.color)))
+            },
+            HIGHLIGHT_GROUP
         )
     }
 
@@ -393,15 +373,15 @@ fun ReaderContent(
                         val selection = c.currentSelection()
                         if (selection != null) when (item.itemId) {
                             MENU_COPY -> context.getSystemService(ClipboardManager::class.java)
-                                .setPrimaryClip(ClipData.newPlainText("Selection", selection.text))
+                                .setPrimaryClip(ClipData.newPlainText("Selection", selection.locator.text.highlight.orEmpty()))
                             else -> {
                                 // The selection carries only href + text; borrow the visible page's position for sorting and %.
-                                val locator = selection.location.toLocator().let { l ->
+                                val locator = selection.locator.let { l ->
                                     currentLocator?.takeIf { it.href == l.href }
                                         ?.let { l.copy(locations = l.locations.copy(position = it.locations.position, totalProgression = it.locations.totalProgression)) }
                                         ?: l
                                 }
-                                val id = latestAnnotations.addHighlight(locator, selection.text, chapterAt(locator.href.toString()))
+                                val id = latestAnnotations.addHighlight(locator, locator.text.highlight.orEmpty(), chapterAt(locator.href.toString()))
                                 if (item.itemId == MENU_NOTE) editingId = id
                             }
                         }
@@ -421,16 +401,16 @@ fun ReaderContent(
     val highlightTint = MaterialTheme.colorScheme.tertiary.toArgb()
     LaunchedEffect(controller, selected) {
         controller ?: return@LaunchedEffect
-        val location = selected?.let { ReflowableWebDecorationLocation(it) }
-        if (selected == null || location == null) {
-            controller.decorations = controller.decorations.remove(SEARCH_GROUP)
+        if (selected == null) {
+            controller.applyDecorations(emptyList(), SEARCH_GROUP)
             return@LaunchedEffect
         }
-        controller.goTo(ReflowableWebGoLocation(selected))
-        controller.decorations = controller.decorations.put(
-            SEARCH_GROUP,
-            persistentListOf(Decoration(Decoration.Id(SEARCH_GROUP), location, Decoration.Style.Highlight(highlightTint, isActive = true)))
+        // Decorate first: a chapter that loads after the jump picks it up; one loading during it would miss it.
+        controller.applyDecorations(
+            listOf(Decoration(SEARCH_GROUP, selected, Decoration.Style.Highlight(highlightTint, isActive = true))),
+            SEARCH_GROUP
         )
+        controller.go(selected)
     }
 
     val openToc: () -> Unit = {
@@ -441,7 +421,7 @@ fun ReaderContent(
         coroutineScope.launch {
             drawerState.close()
             barsVisible = false
-            controller?.goTo(ReflowableWebGoLocation(a.locator))
+            controller?.go(a.locator)
         }
     }
     val callbacks = remember(selectionMenu) {
@@ -474,7 +454,7 @@ fun ReaderContent(
                             coroutineScope.launch {
                                 drawerState.close()
                                 barsVisible = false
-                                Url(entry.href)?.let { controller?.goTo(it) }
+                                Url(entry.href)?.let { controller?.go(Link(it)) }
                             }
                         }
                     )
@@ -491,7 +471,11 @@ fun ReaderContent(
     ) {
         // Bars overlay the page, so toggling them doesn't re-paginate the book.
         Box(Modifier.fillMaxSize()) {
-            book(callbacks)
+            // Scrolled text jumps to a match's line at the very top; while searching, keep it below the bar.
+            val belowBar = preferences.scroll == true && isSearching
+            Box(if (belowBar) Modifier.padding(top = topBarHeight).consumeWindowInsets(WindowInsets.statusBars) else Modifier) {
+                book(callbacks)
+            }
 
             AnimatedVisibility(
                 visible = barsVisible,
@@ -500,6 +484,7 @@ fun ReaderContent(
                 modifier = Modifier.align(Alignment.TopCenter)
             ) {
                 Column {
+                    Box(Modifier.onSizeChanged { topBarHeight = with(density) { it.height.toDp() } }) {
                     ReaderTopAppBar(
                         title = bookTitle,
                         onBackClick = onBackClick,
@@ -545,6 +530,7 @@ fun ReaderContent(
                         },
                         onReaderSettingsClick = onSettingsClick
                     )
+                    }
                     if (isSearching && showResults && search.query.isNotEmpty()) {
                         SearchResults(
                             search = search,
@@ -572,9 +558,7 @@ fun ReaderContent(
                             currentPosition = targetPos
                             val targetLocator = positions.getOrNull(targetPos)
                             if (targetLocator != null && controller != null) {
-                                coroutineScope.launch {
-                                    controller.goTo(ReflowableWebGoLocation(targetLocator))
-                                }
+                                controller.go(targetLocator)
                             }
                         },
                         onChapterClick = openToc
@@ -600,7 +584,7 @@ fun ReaderContent(
                 TextButton(
                     onClick = {
                         footnote = null
-                        coroutineScope.launch { controller?.goTo(url) }
+                        controller?.go(Link(url))
                     },
                     modifier = Modifier.align(Alignment.End)
                 ) { Text("Go to note") }
@@ -610,7 +594,7 @@ fun ReaderContent(
 }
 
 private const val SEARCH_GROUP = "search"
-private const val HIGHLIGHT_GROUP = "highlights"
+internal const val HIGHLIGHT_GROUP = "highlights"
 private const val MENU_HIGHLIGHT = 1
 private const val MENU_NOTE = 2
 private const val MENU_COPY = 3

@@ -4,7 +4,9 @@ import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.KeyEvent
 import android.webkit.WebView
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import android.content.pm.ApplicationInfo
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,15 +43,22 @@ import kotlinx.serialization.Serializable
  * App entry point. Stays in the root package so the manifest entry
  * (.MainActivity) doesn't change. Hosts the nav graph.
  */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     // Activity-scoped so every screen that opens a book shares the one reader.
     private val viewModel: EpubViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // A reader fragment saved on rotation can't be rebuilt without its book: restore a dummy
+        // and drop it; the reader screen makes a fresh one at the same spot.
+        supportFragmentManager.fragmentFactory = EpubNavigatorFragment.createDummyFactory()
         super.onCreate(savedInstanceState)
+        supportFragmentManager.fragments.takeIf { it.isNotEmpty() }?.let { stale ->
+            supportFragmentManager.beginTransaction().apply { stale.forEach(::remove) }.commitNow()
+        }
 
-        WebView.setWebContentsDebuggingEnabled(true)
+        // Debug builds only: remote WebView inspection costs a little on every page.
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
 
         setContent {
             // The whole app takes its colours from the reader theme.

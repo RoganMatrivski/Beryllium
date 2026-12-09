@@ -36,9 +36,7 @@ desugar_jdk_libs = { group = "com.android.tools", name = "desugar_jdk_libs", ver
 
 readium_shared = { group = "org.readium.kotlin-toolkit", name = "readium-shared", version.ref = "readium" }
 readium_streamer = { group = "org.readium.kotlin-toolkit", name = "readium-streamer", version.ref = "readium" }
-readium_navigator_web_common = { group = "org.readium.kotlin-toolkit", name = "readium-navigator-web-common", version.ref = "readium" }
-readium_navigator_web_reflowable = { group = "org.readium.kotlin-toolkit", name = "readium-navigator-web-reflowable", version.ref = "readium" }
-readium_navigator_web_fixedlayout = { group = "org.readium.kotlin-toolkit", name = "readium-navigator-web-fixedlayout", version.ref = "readium" }
+readium_navigator = { group = "org.readium.kotlin-toolkit", name = "readium-navigator", version.ref = "readium" }
 
 androidx_compose_bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx_compose_material3 = { group = "androidx.compose.material3", name = "material3" }

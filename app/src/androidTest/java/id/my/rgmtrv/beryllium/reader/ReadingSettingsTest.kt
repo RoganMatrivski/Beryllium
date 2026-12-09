@@ -10,11 +10,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.readium.r2.navigator.preferences.ColumnCount
 import org.readium.r2.navigator.preferences.FontFamily
 import org.readium.r2.navigator.preferences.TextAlign
 import org.readium.r2.shared.ExperimentalReadiumApi
 
-// Instrumented: ReflowableWebPreferences' static init parses colors with Android APIs.
+// Instrumented: theme colours go through Compose's Android-backed Color.
 @RunWith(AndroidJUnit4::class)
 class ReadingSettingsTest {
 
@@ -30,16 +31,17 @@ class ReadingSettingsTest {
         assertEquals(FontFamily.SERIF, prefs.fontFamily)
         assertEquals(1.25, prefs.fontSize)
         assertEquals(1.6, prefs.lineHeight)
-        assertEquals(2.0, prefs.minMargins)
+        assertEquals(2.0, prefs.pageMargins)
+        assertEquals(false, prefs.publisherStyles)
         assertEquals(true, prefs.scroll)
     }
 
     @Test
     fun spreadSetsColumnCount() {
-        assertEquals(1, ReadingSettings().toPreferences().columnCount)
-        assertEquals(2, ReadingSettings().toPreferences(wide = true).columnCount)
-        assertEquals(1, ReadingSettings(spread = Spread.Single).toPreferences(wide = true).columnCount)
-        assertEquals(2, ReadingSettings(spread = Spread.Double).toPreferences().columnCount)
+        assertEquals(ColumnCount.ONE, ReadingSettings().toPreferences().columnCount)
+        assertEquals(ColumnCount.TWO, ReadingSettings().toPreferences(wide = true).columnCount)
+        assertEquals(ColumnCount.ONE, ReadingSettings(spread = Spread.Single).toPreferences(wide = true).columnCount)
+        assertEquals(ColumnCount.TWO, ReadingSettings(spread = Spread.Double).toPreferences().columnCount)
     }
 
     @Test
@@ -48,6 +50,7 @@ class ReadingSettingsTest {
         assertNull(prefs.textAlign)
         assertNull(prefs.fontFamily)
         assertNull(prefs.lineHeight)
+        assertEquals(true, prefs.publisherStyles)
     }
 
     @Test

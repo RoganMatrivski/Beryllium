@@ -26,13 +26,10 @@ import kotlinx.coroutines.flow.update
 import org.readium.r2.shared.publication.services.search.search
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.first
+
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import org.readium.navigator.web.reflowable.ReflowableWebConfiguration
-import org.readium.navigator.web.reflowable.ReflowableWebGoLocation
-import org.readium.navigator.web.reflowable.ReflowableWebRenditionFactory
-import org.readium.navigator.web.reflowable.ReflowableWebRenditionState
+import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
@@ -45,7 +42,7 @@ sealed interface EpubUiState {
     data object Loading : EpubUiState
     data class Error(val message: String) : EpubUiState
     data class Ready(
-        val renditionState: ReflowableWebRenditionState,
+        val navigatorFactory: EpubNavigatorFactory,
         val publication: Publication,
         val bookTitle: String,
         val chapters: List<ChapterInfo>,
@@ -159,6 +156,9 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
     val search: StateFlow<SearchState> = _search
     private var searchJob: Job? = null
 
+    /** Where a freshly made navigator opens: the saved spot, then wherever the last one was. */
+    var resumeAt: Locator? = null
+
     /** Set by the reader while volume-key paging is on; MainActivity calls it. true = next page. */
     var pageTurner: ((forward: Boolean) -> Unit)? = null
 
@@ -221,27 +221,8 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
             if (bookId != null) bookDao.adoptIdentity(bookId, identity)
             this@EpubViewModel.identity.value = identity
 
-            val factory = ReflowableWebRenditionFactory(
-                application = getApplication(),
-                publication = publication,
-                configuration = ReflowableWebConfiguration()
-            )
-            if (factory == null) {
-                _uiState.value = EpubUiState.Error("This EPUB can't be shown by the reflowable reader")
-                return@launch
-            }
-
-            val initialLocation = progressStore.getLocator(identity)
-                ?.let { ReflowableWebGoLocation(it) }
-
-            val renditionState = factory.createRenditionState(
-                // first(): the StateFlow may still hold its placeholder before DataStore loads.
-                initialPreferences = preferencesStore.settingsFlow.first().toPreferences(),
-                initialLocation = initialLocation
-            ).getOrElse {
-                _uiState.value = EpubUiState.Error("Could not create rendition: $it")
-                return@launch
-            }
+            resumeAt = progressStore.getLocator(identity)
+            val navigatorFactory = EpubNavigatorFactory(publication)
 
             val positionsByReadingOrder = publication.positionsByReadingOrder()
             val rawPositions = positionsByReadingOrder.flatten()
@@ -272,7 +253,7 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
             _uiState.value = EpubUiState.Ready(
-                renditionState = renditionState,
+                navigatorFactory = navigatorFactory,
                 publication = publication,
                 bookTitle = bookTitle,
                 chapters = chapters,
@@ -284,6 +265,7 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Persist the current position. */
     fun saveProgress(locator: Locator) {
+        resumeAt = locator
         val bookId = identity.value ?: return
         viewModelScope.launch {
             progressStore.saveLocator(bookId, locator)
