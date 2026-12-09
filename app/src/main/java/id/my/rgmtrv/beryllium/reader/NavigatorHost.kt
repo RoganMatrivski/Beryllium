@@ -4,7 +4,7 @@ package id.my.rgmtrv.beryllium.reader
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.view.ActionMode
 import android.view.View
 import androidx.activity.compose.LocalActivity
@@ -68,7 +68,7 @@ fun EpubNavigatorHost(
 
             override fun onExternalLinkActivated(url: AbsoluteUrl) {
                 try {
-                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url.toString())))
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, url.toString().toUri()))
                 } catch (_: ActivityNotFoundException) {
                 }
             }
