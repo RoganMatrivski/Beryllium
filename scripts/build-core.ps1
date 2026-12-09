@@ -29,7 +29,8 @@ Write-Host "SDK: $sdk`nNDK: $($ndk.Name)`nCore: $CorePath"
 
 Push-Location $CorePath
 try {
-    boltffi pack android --release
+    # The app supplies OkHttp as the transport, so the core's own reqwest client is left out.
+    boltffi pack android --release --cargo-arg=--no-default-features
     if ($LASTEXITCODE -ne 0) { throw "boltffi pack android failed ($LASTEXITCODE)." }
 } finally { Pop-Location }
 
