@@ -1,7 +1,12 @@
 package id.my.rgmtrv.beryllium
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.os.Bundle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import id.my.rgmtrv.beryllium.storage.BookDownload
 import android.view.KeyEvent
 import android.webkit.WebView
 import androidx.fragment.app.FragmentActivity
@@ -48,6 +53,9 @@ class MainActivity : FragmentActivity() {
     // Activity-scoped so every screen that opens a book shares the one reader.
     private val viewModel: EpubViewModel by viewModels()
 
+    /** Book id from a tapped "downloaded" notification, waiting to be opened. */
+    private var openFromNotification by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // A reader fragment saved on rotation can't be rebuilt without its book: restore a dummy
         // and drop it; the reader screen makes a fresh one at the same spot.
@@ -56,6 +64,9 @@ class MainActivity : FragmentActivity() {
         supportFragmentManager.fragments.takeIf { it.isNotEmpty() }?.let { stale ->
             supportFragmentManager.beginTransaction().apply { stale.forEach(::remove) }.commitNow()
         }
+
+        // Not on recreation: the intent still carries the extra after rotation.
+        if (savedInstanceState == null) openFromNotification = intent.getStringExtra(BookDownload.EXTRA_OPEN_BOOK)
 
         // Debug builds only: remote WebView inspection costs a little on every page.
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
@@ -74,6 +85,15 @@ class MainActivity : FragmentActivity() {
             MaterialTheme(colorScheme = remember(theme) { appColorScheme(theme) }) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val nav = rememberNavController()
+                    LaunchedEffect(openFromNotification) {
+                        val bookId = openFromNotification ?: return@LaunchedEffect
+                        BookDownload.openDownloaded(applicationContext, bookId)?.let { uri ->
+                            viewModel.openBook(uri, bookId)
+                            nav.navigate(Reader) { launchSingleTop = true }
+                        }
+                        // Cleared last: changing the key earlier would cancel this effect mid-way.
+                        openFromNotification = null
+                    }
                     NavHost(nav, startDestination = Library()) {
                         composable<Library> {
                             LibraryScreen(
@@ -101,6 +121,11 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(BookDownload.EXTRA_OPEN_BOOK)?.let { openFromNotification = it }
     }
 
     /** Volume keys turn pages while the reader has asked for them; otherwise they change the volume. */

@@ -1,5 +1,14 @@
 package id.my.rgmtrv.beryllium.library
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import id.my.rgmtrv.beryllium.data.BookSource
+import id.my.rgmtrv.beryllium.storage.DownloadProgress
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -121,7 +130,7 @@ fun LibraryScreen(
     val profiles by viewModel.profiles.collectAsState()
     val sync by viewModel.syncProgress.collectAsState()
     val selection by viewModel.selection.collectAsState()
-    val opening by viewModel.opening.collectAsState()
+    val downloads by viewModel.downloads.collectAsState()
     val message by viewModel.message.collectAsState()
     val importState by viewModel.importState.collectAsState()
 
@@ -142,8 +151,21 @@ fun LibraryScreen(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Best effort: without it the download still runs, just with no "ready" notification.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val context = LocalContext.current
     val onTap = { book: LibraryBook ->
-        if (selecting) viewModel.toggleSelected(book.book.id) else viewModel.open(book, onOpenBook)
+        if (selecting) viewModel.toggleSelected(book.book.id)
+        else {
+            if (book.book.source is BookSource.Remote && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            viewModel.open(book) { uri, id ->
+                // Left the app while it downloaded: the notification opens it instead.
+                lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED).also { if (it) onOpenBook(uri, id) }
+            }
+        }
     }
 
     ModalNavigationDrawer(
@@ -249,7 +271,7 @@ fun LibraryScreen(
                         Text("Continue reading", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp))
                         LazyRow {
                             items(recent, key = { it.book.id }) { book ->
-                                BookTile(book, selected = book.book.id in selection, opening = opening == book.book.id,
+                                BookTile(book, selected = book.book.id in selection, download = downloads[book.book.id],
                                     onClick = { onTap(book) }, onLongClick = { viewModel.toggleSelected(book.book.id) }, modifier = Modifier.width(110.dp))
                             }
                         }
@@ -272,7 +294,7 @@ fun LibraryScreen(
                 BookTile(
                     book = book,
                     selected = book.book.id in selection,
-                    opening = opening == book.book.id,
+                    download = downloads[book.book.id],
                     onClick = { onTap(book) },
                     onLongClick = { viewModel.toggleSelected(book.book.id) },
                     row = query.listView
@@ -417,7 +439,7 @@ private fun Filters(
 private fun BookTile(
     book: LibraryBook,
     selected: Boolean,
-    opening: Boolean,
+    download: DownloadProgress?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -426,7 +448,7 @@ private fun BookTile(
     val progress = if (book.book.finishedAt != null) 1.0 else book.progress
     // One TalkBack stop per tile: "Title, Author, 42% read", with select as the long-press action.
     val state = when {
-        opening -> "Opening"
+        download != null -> download.fraction?.let { "Downloading, ${(it * 100).toInt()}%" } ?: "Downloading"
         book.book.finishedAt != null -> "Finished"
         progress != null && progress > 0 -> "${(progress * 100).toInt()}% read"
         else -> "Unread"
@@ -434,7 +456,7 @@ private fun BookTile(
     val clickable = Modifier
         .combinedClickable(onClickLabel = "Open", onLongClickLabel = "Select", onClick = onClick, onLongClick = onLongClick)
         .semantics(mergeDescendants = true) { this.selected = selected; stateDescription = state }
-    val cover = @Composable { m: Modifier -> BookCover(book, selected, opening, m) }
+    val cover = @Composable { m: Modifier -> BookCover(book, selected, download, m) }
     val text = @Composable {
         if (progress != null && progress > 0) {
             LinearProgressIndicator({ progress.toFloat() }, Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics {})
@@ -460,7 +482,7 @@ private fun BookTile(
 }
 
 @Composable
-private fun BookCover(book: LibraryBook, selected: Boolean, opening: Boolean, modifier: Modifier) {
+private fun BookCover(book: LibraryBook, selected: Boolean, download: DownloadProgress?, modifier: Modifier) {
         Box(
             modifier
                 .aspectRatio(2f / 3f)
@@ -475,7 +497,12 @@ private fun BookCover(book: LibraryBook, selected: Boolean, opening: Boolean, mo
             } else {
                 Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null)
             }
-            if (opening) CircularProgressIndicator()
+            if (download != null) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+                val fraction = download.fraction
+                if (fraction != null) CircularProgressIndicator({ fraction }, color = Color.White, trackColor = Color.White.copy(alpha = 0.3f))
+                else CircularProgressIndicator(color = Color.White)
+            }
             if (selected) {
                 Icon(
                     Icons.Default.CheckCircle, contentDescription = null, // announced via `selected`

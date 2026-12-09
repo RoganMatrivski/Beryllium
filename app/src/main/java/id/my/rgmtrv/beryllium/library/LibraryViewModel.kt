@@ -15,6 +15,7 @@ import id.my.rgmtrv.beryllium.data.BookSource
 import id.my.rgmtrv.beryllium.data.CategoryEntity
 import id.my.rgmtrv.beryllium.data.LibraryBook
 import id.my.rgmtrv.beryllium.epub.PublicationRepository
+import id.my.rgmtrv.beryllium.storage.BookDownload
 import id.my.rgmtrv.beryllium.storage.LibrarySync
 import id.my.rgmtrv.beryllium.storage.RemoteBookCache
 import id.my.rgmtrv.beryllium.storage.profileRepository
@@ -76,9 +77,12 @@ class LibraryViewModel(application: Application, savedStateHandle: SavedStateHan
     private val _selection = MutableStateFlow<Set<String>>(emptySet())
     val selection: StateFlow<Set<String>> = _selection
 
-    /** Book id being downloaded before opening, if any. */
-    private val _opening = MutableStateFlow<String?>(null)
-    val opening: StateFlow<String?> = _opening
+    /** Remote books downloading in the background, by book id. */
+    val downloads = BookDownload.progress(application)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    /** The book tapped last: only it opens when its download finishes. */
+    private var wanted: String? = null
 
     /** One-off message for a snackbar; the screen clears it after showing. */
     private val _message = MutableStateFlow<String?>(null)
@@ -98,27 +102,31 @@ class LibraryViewModel(application: Application, savedStateHandle: SavedStateHan
 
     // --- Open ---
 
-    /** Marks the book opened and hands its file to [onReady]; remote books are downloaded first. */
-    fun open(item: LibraryBook, onReady: (Uri, String) -> Unit) {
-        if (_opening.value != null) return
+    /**
+     * Hands the book's file to [onReady], downloading a remote one first. [onReady] returns
+     * false when the screen is gone; the download's notification then opens the book.
+     */
+    fun open(item: LibraryBook, onReady: (Uri, String) -> Boolean) {
         val book = item.book
+        wanted = book.id
         viewModelScope.launch {
-            _opening.value = book.id
             try {
                 val uri = when (val source = book.source) {
                     is BookSource.Local -> Uri.parse(source.uri)
-                    is BookSource.Remote -> profileRepository.withCore(source.profileId) { core ->
-                        Uri.fromFile(RemoteBookCache.download(getApplication(), core, source.path, book.fingerprint ?: book.id.hashCode().toString()))
+                    is BookSource.Remote -> {
+                        val file = RemoteBookCache.file(getApplication(), book)
+                        if (file.length() == 0L && !BookDownload.await(getApplication(), book)) return@launch // cancelled
+                        Uri.fromFile(file)
                     }
                 }
-                bookDao.markOpened(book.id, System.currentTimeMillis())
-                onReady(uri, book.id)
+                if (wanted == book.id && onReady(uri, book.id)) {
+                    BookDownload.dismissReady(getApplication(), book.id)
+                    bookDao.markOpened(book.id, System.currentTimeMillis())
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _message.value = "Couldn't open ${book.title}: ${e.message}"
-            } finally {
-                _opening.value = null
             }
         }
     }
