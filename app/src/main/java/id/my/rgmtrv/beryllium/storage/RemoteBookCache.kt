@@ -40,7 +40,7 @@ object RemoteBookCache {
         val tmp = File(file.parentFile, "${file.name}.part")
 
         // B2 and S3 put the auth in a presigned URL's query, so it streams to disk with progress.
-        // WebDAV can't presign, so it reads through the core.
+        // WebDAV can't presign, so it reads through the core in pieces.
         val url = try {
             core.getPresignedRead(path, 3600u)
         } catch (e: CancellationException) {
@@ -48,16 +48,42 @@ object RemoteBookCache {
         } catch (e: Exception) {
             null
         }
-        if (url != null) {
-            stream(url, tmp, onProgress)
-        } else {
-            onProgress(0, -1)
-            // shortcut: getBook buffers the whole EPUB in memory, stream it if large books OOM on WebDAV
-            val bytes = core.getBook(path)
-            withContext(Dispatchers.IO) { tmp.writeBytes(bytes) }
+        try {
+            if (url != null) stream(url, tmp, onProgress) else readInPieces(core, path, tmp, onProgress)
+        } catch (e: Throwable) {
+            tmp.delete() // a cancelled or failed download shouldn't sit in the cache
+            throw e
         }
         if (!tmp.renameTo(file)) error("Could not save $path")
         return file
+    }
+
+    /** Each piece crosses the Rust bridge as one array, so this bounds memory per book. */
+    private const val PIECE = 4L * 1024 * 1024
+
+    private suspend fun readInPieces(core: BerylliumCore, path: String, to: File, onProgress: suspend (Long, Long) -> Unit) {
+        val total = core.stat(path).size.toLong()
+        var done = 0L
+        onProgress(done, total)
+        withContext(Dispatchers.IO) {
+            to.outputStream().use { out ->
+                while (done < total) {
+                    ensureActive()
+                    // OpenDAL rejects a range past the end, so the last piece is trimmed.
+                    val len = minOf(PIECE, total - done)
+                    val piece = core.readRange(path, done.toULong(), len.toULong())
+                    when {
+                        piece.isEmpty() -> error("Download of $path ended early")
+                        // A server that ignores Range sends the whole file; fine only from the start.
+                        piece.size > len && !(done == 0L && piece.size.toLong() == total) ->
+                            error("Server ignored the byte range for $path")
+                    }
+                    out.write(piece)
+                    done += piece.size
+                    onProgress(done, total)
+                }
+            }
+        }
     }
 
     private suspend fun stream(url: String, to: File, onProgress: suspend (Long, Long) -> Unit) {
