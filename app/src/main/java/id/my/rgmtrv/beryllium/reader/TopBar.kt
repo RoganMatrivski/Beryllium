@@ -135,7 +135,7 @@ fun ReaderTopAppBar(
                     IconButton(onClick = onReaderSettingsClick) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
-                            contentDescription = "Reader edit"
+                            contentDescription = "Reading settings"
                         )
                     }
                     Box {

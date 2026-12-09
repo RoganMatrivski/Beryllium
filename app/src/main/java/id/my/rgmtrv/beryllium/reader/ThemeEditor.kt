@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -109,11 +111,11 @@ fun ThemeEditor(
                     }
                 }
                 Text("Hue", Modifier.padding(top = 8.dp))
-                Slider(hsv[0], { setHsv(0, it) }, valueRange = 0f..360f)
+                Slider(hsv[0], { setHsv(0, it) }, Modifier.semantics { contentDescription = "Hue" }, valueRange = 0f..360f)
                 Text("Saturation")
-                Slider(hsv[1], { setHsv(1, it) })
+                Slider(hsv[1], { setHsv(1, it) }, Modifier.semantics { contentDescription = "Saturation" })
                 Text("Brightness")
-                Slider(hsv[2], { setHsv(2, it) })
+                Slider(hsv[2], { setHsv(2, it) }, Modifier.semantics { contentDescription = "Brightness" })
                 OutlinedTextField(
                     hex,
                     { v -> hex = v; parseHex(v)?.let { colors[slot] = it; hsv = hsvOf(it) } },

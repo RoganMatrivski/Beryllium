@@ -74,6 +74,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -358,7 +362,19 @@ private fun BookTile(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier.padding(8.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+    val progress = if (book.book.finishedAt != null) 1.0 else book.progress
+    // One TalkBack stop per tile: "Title, Author, 42% read", with select as the long-press action.
+    val state = when {
+        opening -> "Opening"
+        book.book.finishedAt != null -> "Finished"
+        progress != null && progress > 0 -> "${(progress * 100).toInt()}% read"
+        else -> "Unread"
+    }
+    Column(
+        modifier.padding(8.dp)
+            .combinedClickable(onClickLabel = "Open", onLongClickLabel = "Select", onClick = onClick, onLongClick = onLongClick)
+            .semantics(mergeDescendants = true) { this.selected = selected; stateDescription = state }
+    ) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -377,16 +393,15 @@ private fun BookTile(
             if (opening) CircularProgressIndicator()
             if (selected) {
                 Icon(
-                    Icons.Default.CheckCircle, contentDescription = "Selected",
+                    Icons.Default.CheckCircle, contentDescription = null, // announced via `selected`
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
                         .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(50))
                 )
             }
         }
-        val progress = if (book.book.finishedAt != null) 1.0 else book.progress
         if (progress != null && progress > 0) {
-            LinearProgressIndicator({ progress.toFloat() }, Modifier.fillMaxWidth().padding(top = 4.dp))
+            LinearProgressIndicator({ progress.toFloat() }, Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics {})
         }
         Text(book.book.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         book.book.author?.let {

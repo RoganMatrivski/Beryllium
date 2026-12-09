@@ -19,6 +19,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.SideEffect
@@ -163,6 +167,7 @@ fun ReaderSettings(
         settings.lineHeight?.let { lh ->
             SettingSlider(
                 title = null,
+                label = "Line height",
                 value = lh,
                 range = 1f..2f,
                 steps = 19,
@@ -222,6 +227,7 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun SettingSlider(
     title: String?,
+    label: String = title.orEmpty(),
     value: Double,
     range: ClosedFloatingPointRange<Float>,
     steps: Int,
@@ -237,9 +243,10 @@ private fun SettingSlider(
             onValueChangeFinished = { onDone((current * 100).roundToInt() / 100.0) },
             valueRange = range,
             steps = steps,
-            modifier = Modifier.weight(1f)
+            // TalkBack reads "Size, 120%" instead of a bare range percentage.
+            modifier = Modifier.weight(1f).semantics { contentDescription = label; stateDescription = format(current.toDouble()) }
         )
-        Text(format(current.toDouble()), Modifier.padding(start = 12.dp))
+        Text(format(current.toDouble()), Modifier.padding(start = 12.dp).clearAndSetSemantics {})
     }
 }
 
