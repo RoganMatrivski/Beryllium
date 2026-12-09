@@ -158,23 +158,23 @@ fun ReaderSettings(
             onDone = { v -> onChange { it.copy(fontSize = v) } }
         )
 
-        SectionTitle("Line height")
+        SectionTitle("Line spacing")
         FilterChip(
             selected = settings.lineHeight == null,
-            onClick = { onChange { it.copy(lineHeight = if (it.lineHeight == null) 1.5 else null) } },
+            onClick = { onChange { it.copy(lineHeight = null) } },
             label = { Text("Publisher") }
         )
-        settings.lineHeight?.let { lh ->
-            SettingSlider(
-                title = null,
-                label = "Line height",
-                value = lh,
-                range = 1f..2f,
-                steps = 19,
-                format = { "%.2f".format(it) },
-                onDone = { v -> onChange { it.copy(lineHeight = v) } }
-            )
-        }
+        // Always shown: dragging it is how you leave the book's own spacing.
+        SettingSlider(
+            title = null,
+            label = "Line spacing",
+            value = settings.lineHeight ?: 1.5,
+            range = 1f..2f,
+            steps = 19,
+            format = { "%.2f".format(it) },
+            unsetText = if (settings.lineHeight == null) "Publisher" else null,
+            onDone = { v -> onChange { it.copy(lineHeight = v) } }
+        )
 
         SettingSlider(
             title = "Margins",
@@ -244,9 +244,12 @@ private fun SettingSlider(
     range: ClosedFloatingPointRange<Float>,
     steps: Int,
     format: (Double) -> String,
+    /** Shown instead of the number until the slider is moved, when the setting is unset. */
+    unsetText: String? = null,
     onDone: (Double) -> Unit
 ) {
     var current by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    val shown = if (unsetText != null && current == value.toFloat()) unsetText else format(current.toDouble())
     if (title != null) SectionTitle(title)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Slider(
@@ -256,9 +259,9 @@ private fun SettingSlider(
             valueRange = range,
             steps = steps,
             // TalkBack reads "Size, 120%" instead of a bare range percentage.
-            modifier = Modifier.weight(1f).semantics { contentDescription = label; stateDescription = format(current.toDouble()) }
+            modifier = Modifier.weight(1f).semantics { contentDescription = label; stateDescription = shown }
         )
-        Text(format(current.toDouble()), Modifier.padding(start = 12.dp).clearAndSetSemantics {})
+        Text(shown, Modifier.padding(start = 12.dp).clearAndSetSemantics {})
     }
 }
 
