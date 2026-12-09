@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -97,7 +98,11 @@ fun ProfilesScreen(
     ) { padding ->
         if (profiles.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("No storage yet. Add a folder, or a B2, S3 or WebDAV bucket.")
+                Text(
+                    "No storage yet. Add a folder, or a B2, S3 or WebDAV bucket.",
+                    Modifier.padding(horizontal = 32.dp),
+                    textAlign = TextAlign.Center
+                )
             }
         }
         LazyColumn(Modifier.padding(padding).readableWidth()) {
