@@ -61,7 +61,7 @@ android {
         release {
             signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
-                enable = false
+                enable = true
             }
         }
     }
