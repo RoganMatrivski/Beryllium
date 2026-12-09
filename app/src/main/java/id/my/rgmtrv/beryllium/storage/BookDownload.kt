@@ -1,5 +1,6 @@
 package id.my.rgmtrv.beryllium.storage
 
+import android.app.ActivityManager
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -155,6 +156,10 @@ class BookDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
     }
 
     private fun notifyReady(book: BookEntity) {
+        // On screen, the library opens the book itself (or its cover is ready to tap). A notification
+        // posted now and cancelled by the app can lose that race and linger, so only post when away.
+        val me = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+        if (me.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) return
         val manager = channels()
         val intent = Intent(applicationContext, MainActivity::class.java)
             .putExtra(BookDownload.EXTRA_OPEN_BOOK, book.id)
