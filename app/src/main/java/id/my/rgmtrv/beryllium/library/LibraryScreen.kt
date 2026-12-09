@@ -74,6 +74,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
@@ -143,6 +145,8 @@ fun LibraryScreen(
                 LibraryBar(
                     sort = query.sort,
                     onSort = { s -> viewModel.updateQuery { it.copy(sort = s) } },
+                    grouped = query.groupByFolder,
+                    onToggleGroup = { viewModel.updateQuery { it.copy(groupByFolder = !it.groupByFolder) } },
                     onSync = viewModel::sync,
                     onStorage = onOpenStorage,
                     onDeleteCategory = query.categoryId?.let { id -> { viewModel.deleteCategory(id) } }
@@ -225,14 +229,26 @@ fun LibraryScreen(
                 }
             }
 
-            items(shown, key = { it.book.id }) { book ->
-                BookTile(
-                    book = book,
-                    selected = book.book.id in selection,
-                    opening = opening == book.book.id,
-                    onClick = { onTap(book) },
-                    onLongClick = { viewModel.toggleSelected(book.book.id) }
-                )
+            val sections = if (query.groupByFolder) groupByFolder(shown) else listOf(null to shown)
+            sections.forEach { (folder, books) ->
+                if (query.groupByFolder) {
+                    item(key = "folder:$folder", span = full) {
+                        Text(
+                            "${folder ?: "Other"} (${books.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 4.dp).semantics { heading() }
+                        )
+                    }
+                }
+                items(books, key = { it.book.id }) { book ->
+                    BookTile(
+                        book = book,
+                        selected = book.book.id in selection,
+                        opening = opening == book.book.id,
+                        onClick = { onTap(book) },
+                        onLongClick = { viewModel.toggleSelected(book.book.id) }
+                    )
+                }
             }
         }
     }
@@ -252,6 +268,8 @@ fun LibraryScreen(
 private fun LibraryBar(
     sort: SortBy,
     onSort: (SortBy) -> Unit,
+    grouped: Boolean,
+    onToggleGroup: () -> Unit,
     onSync: () -> Unit,
     onStorage: () -> Unit,
     onDeleteCategory: (() -> Unit)?
@@ -275,6 +293,12 @@ private fun LibraryBar(
                             onClick = { onSort(s); sortMenu = false }
                         )
                     }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Group by folder") },
+                        leadingIcon = { if (grouped) Icon(Icons.Default.DoneAll, contentDescription = null) },
+                        onClick = { onToggleGroup(); sortMenu = false }
+                    )
                 }
             }
             IconButton(onClick = onSync) { Icon(Icons.Default.Sync, contentDescription = "Sync storage") }

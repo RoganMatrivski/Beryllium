@@ -17,8 +17,31 @@ data class LibraryQuery(
     val sort: SortBy = SortBy.RECENT,
     val source: SourceFilter = SourceFilter.All,
     val status: StatusFilter = StatusFilter.ALL,
-    val categoryId: Long? = null
+    val categoryId: Long? = null,
+    val groupByFolder: Boolean = false
 )
+
+/**
+ * The folder a book file sits in ("lightnovels/Series/v1.epub" -> "Series"), or null for
+ * imported books and files at the storage root.
+ * shortcut: folder books read the path from the SAF document id, which only local storage
+ * ("primary:a/b.epub") spells out; other providers' opaque ids group under null.
+ */
+fun folderOf(bookId: String): String? {
+    val parts = bookId.split(':', limit = 3)
+    if (parts.size < 3) return null
+    val path = when (parts[0]) {
+        "remote" -> parts[2]
+        "folder" -> parts[2].substringAfter(':')
+        else -> return null
+    }
+    return path.substringBeforeLast('/', "").substringAfterLast('/').ifEmpty { null }
+}
+
+/** [books] split by [folderOf], folders A-Z and loose books last; each keeps its sort order. */
+fun groupByFolder(books: List<LibraryBook>): List<Pair<String?, List<LibraryBook>>> =
+    books.groupBy { folderOf(it.book.id) }.toList()
+        .sortedWith(compareBy<Pair<String?, List<LibraryBook>>> { it.first == null }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.first.orEmpty() })
 
 private val LibraryBook.started get() = (progress ?: 0.0) > 0.0
 private val LibraryBook.finished get() = book.finishedAt != null

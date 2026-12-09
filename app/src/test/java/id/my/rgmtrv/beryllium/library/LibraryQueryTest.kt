@@ -32,6 +32,19 @@ class LibraryQueryTest {
     }
 
     @Test
+    fun folderOfReadsParentDirectory() {
+        assertEquals("Arifureta", folderOf("remote:1:lightnovels/Arifureta/v1.epub"))
+        assertEquals("86", folderOf("folder:2:primary:Books/lightnovels/86/v1.epub"))
+        assertEquals(null, folderOf("remote:1:loose.epub"))
+        assertEquals(null, folderOf("urn:isbn:123")) // imported
+        val grouped = groupByFolder(listOf(
+            book("remote:1:x.epub", "Loose"), book("remote:1:ln/b/1.epub", "B1"),
+            book("remote:1:ln/A/1.epub", "A1"), book("remote:1:ln/b/2.epub", "B2")
+        )).map { (f, bs) -> f to bs.map { it.book.title } }
+        assertEquals(listOf("A" to listOf("A1"), "b" to listOf("B1", "B2"), null to listOf("Loose")), grouped)
+    }
+
+    @Test
     fun sorts() {
         assertEquals(listOf("c", "a", "b", "d"), ids(LibraryQuery(sort = SortBy.RECENT)))
         assertEquals(listOf("b", "a", "d", "c"), ids(LibraryQuery(sort = SortBy.TITLE)))
