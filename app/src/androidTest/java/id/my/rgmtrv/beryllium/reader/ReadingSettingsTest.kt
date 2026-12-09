@@ -35,6 +35,14 @@ class ReadingSettingsTest {
     }
 
     @Test
+    fun spreadSetsColumnCount() {
+        assertEquals(1, ReadingSettings().toPreferences().columnCount)
+        assertEquals(2, ReadingSettings().toPreferences(wide = true).columnCount)
+        assertEquals(1, ReadingSettings(spread = Spread.Single).toPreferences(wide = true).columnCount)
+        assertEquals(2, ReadingSettings(spread = Spread.Double).toPreferences().columnCount)
+    }
+
+    @Test
     fun publisherDefaultsStayUnset() {
         val prefs = ReadingSettings(align = AlignType.UNSET).toPreferences()
         assertNull(prefs.textAlign)

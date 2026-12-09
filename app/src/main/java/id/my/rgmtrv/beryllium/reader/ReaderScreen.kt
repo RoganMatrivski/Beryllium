@@ -86,6 +86,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -228,8 +229,11 @@ fun ReaderScreenContent(
             var showSettings by remember { mutableStateOf(false) }
 
             // The book opened with the saved settings; this re-lays it out live on every change.
-            LaunchedEffect(uiState.renditionState, settings) {
-                uiState.renditionState.controller?.preferences = settings.toPreferences()
+            // Re-run on rotation too: Auto spread depends on the window shape.
+            val config = LocalConfiguration.current
+            val wide = config.screenWidthDp >= 840 && config.screenWidthDp > config.screenHeightDp
+            LaunchedEffect(uiState.renditionState, settings, wide) {
+                uiState.renditionState.controller?.preferences = settings.toPreferences(wide)
             }
 
             ReaderContent(

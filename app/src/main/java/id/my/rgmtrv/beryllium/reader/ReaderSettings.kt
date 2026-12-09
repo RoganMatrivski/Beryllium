@@ -195,6 +195,18 @@ fun ReaderSettings(
                 ) { Text(label) }
             }
         }
+        if (!settings.scroll) {
+            SectionTitle("Pages per screen")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                Spread.entries.forEachIndexed { i, spread ->
+                    SegmentedButton(
+                        selected = settings.spread == spread,
+                        onClick = { onChange { it.copy(spread = spread) } },
+                        shape = SegmentedButtonDefaults.itemShape(i, Spread.entries.size)
+                    ) { Text(spread.label) }
+                }
+            }
+        }
 
         SectionTitle("Reading")
         SwitchRow("Keep screen on", settings.keepScreenOn) { v -> onChange { it.copy(keepScreenOn = v) } }

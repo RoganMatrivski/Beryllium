@@ -29,8 +29,18 @@ data class ReadingSettings(
     // New fields go last, with defaults, so older saved JSON still decodes.
     val keepScreenOn: Boolean = true,
     val volumeKeys: Boolean = false,
-    val customThemes: List<CustomTheme> = emptyList()
+    val customThemes: List<CustomTheme> = emptyList(),
+    val spread: Spread = Spread.Auto
 )
+
+/** Pages side by side in paged mode. Auto is two on a wide landscape window, else one. */
+@Serializable
+enum class Spread(val label: String) {
+    Auto("Auto"), Single("One"), Double("Two");
+
+    // Readium's own default (null) stays at one column even on a 1280dp tablet, so Auto decides here.
+    fun columns(wide: Boolean): Int = when (this) { Auto -> if (wide) 2 else 1; Single -> 1; Double -> 2 }
+}
 
 /** A theme made in the editor; colours are ARGB ints because Compose Color isn't serializable. */
 @Serializable
@@ -67,7 +77,8 @@ val ReaderFonts: List<Pair<String, String?>> = listOf(
     "AccessibleDfA" to FontFamily.ACCESSIBLE_DFA.name
 )
 
-fun ReadingSettings.toPreferences(): ReflowableWebPreferences {
+/** [wide]: the window is a wide landscape one (>= 840dp), where Auto spread shows two pages. */
+fun ReadingSettings.toPreferences(wide: Boolean = false): ReflowableWebPreferences {
     val theme = theme()
     return ReflowableWebPreferences(
         backgroundColor = ReadiumColor(theme.backgroundColor.toArgb()),
@@ -83,6 +94,7 @@ fun ReadingSettings.toPreferences(): ReflowableWebPreferences {
         fontSize = fontSize,
         lineHeight = lineHeight,
         minMargins = margins,
-        scroll = scroll
+        scroll = scroll,
+        columnCount = spread.columns(wide)
     )
 }
