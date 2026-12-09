@@ -37,11 +37,16 @@ class LibraryQueryTest {
         assertEquals("86", folderOf("folder:2:primary:Books/lightnovels/86/v1.epub"))
         assertEquals(null, folderOf("remote:1:loose.epub"))
         assertEquals(null, folderOf("urn:isbn:123")) // imported
-        val grouped = groupByFolder(listOf(
-            book("remote:1:x.epub", "Loose"), book("remote:1:ln/b/1.epub", "B1"),
-            book("remote:1:ln/A/1.epub", "A1"), book("remote:1:ln/b/2.epub", "B2")
-        )).map { (f, bs) -> f to bs.map { it.book.title } }
-        assertEquals(listOf("A" to listOf("A1"), "b" to listOf("B1", "B2"), null to listOf("Loose")), grouped)
+        val lib = listOf(
+            book("remote:1:x.epub", "Loose"), book("remote:1:ln/b/Vol 10.epub", "B Vol 10", finished = 1),
+            book("remote:2:ln/b/Vol 2.epub", "B Vol 2", finished = 1), book("remote:1:ln/A 10/1.epub", "A1", progress = 0.2),
+            book("remote:1:ln/A 9/1.epub", "A9")
+        )
+        assertEquals(
+            listOf(SeriesEntry("A 9", 1, false, false), SeriesEntry("A 10", 1, true, false), SeriesEntry("b", 2, true, true)),
+            seriesOf(lib)
+        )
+        assertEquals(listOf("B Vol 2", "B Vol 10"), applyQuery(lib, emptyMap(), LibraryQuery(sort = SortBy.TITLE, folder = "b")).map { it.book.title })
     }
 
     @Test

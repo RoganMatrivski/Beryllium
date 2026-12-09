@@ -18,8 +18,9 @@ data class LibraryQuery(
     val source: SourceFilter = SourceFilter.All,
     val status: StatusFilter = StatusFilter.ALL,
     val categoryId: Long? = null,
-    val groupByFolder: Boolean = false,
-    val listView: Boolean = false
+    val listView: Boolean = false,
+    /** A series (folder name, see [folderOf]) picked in the sidebar, or null for all books. */
+    val folder: String? = null
 )
 
 /**
@@ -39,10 +40,31 @@ fun folderOf(bookId: String): String? {
     return path.substringBeforeLast('/', "").substringAfterLast('/').ifEmpty { null }
 }
 
-/** [books] split by [folderOf], folders A-Z and loose books last; each keeps its sort order. */
-fun groupByFolder(books: List<LibraryBook>): List<Pair<String?, List<LibraryBook>>> =
-    books.groupBy { folderOf(it.book.id) }.toList()
-        .sortedWith(compareBy<Pair<String?, List<LibraryBook>>> { it.first == null }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.first.orEmpty() })
+/** One sidebar row: a folder of books, with how far through it you are. */
+data class SeriesEntry(val name: String, val count: Int, val started: Boolean, val finished: Boolean)
+
+/** Every series (books grouped by [folderOf]), A-Z in natural order; same-named folders merge. */
+fun seriesOf(books: List<LibraryBook>): List<SeriesEntry> =
+    books.groupBy { folderOf(it.book.id) }
+        .mapNotNull { (name, bs) ->
+            name?.let { SeriesEntry(it, bs.size, bs.any { b -> b.started || b.finished }, bs.all { b -> b.finished }) }
+        }
+        .sortedWith(compareBy(naturalOrder) { it.name })
+
+private val chunks = Regex("\\d+|\\D+")
+
+/** Case-insensitive, with digit runs compared as numbers: "Vol 2" before "Vol 10". */
+val naturalOrder: Comparator<String> = Comparator { a, b ->
+    val x = chunks.findAll(a.lowercase()).map { it.value }.toList()
+    val y = chunks.findAll(b.lowercase()).map { it.value }.toList()
+    x.zip(y).firstNotNullOfOrNull { (p, q) ->
+        val c = if (p[0].isDigit() && q[0].isDigit()) {
+            val (m, n) = p.trimStart('0') to q.trimStart('0')
+            m.length.compareTo(n.length).takeIf { it != 0 } ?: m.compareTo(n)
+        } else p.compareTo(q)
+        c.takeIf { it != 0 }
+    } ?: x.size.compareTo(y.size)
+}
 
 private val LibraryBook.started get() = (progress ?: 0.0) > 0.0
 private val LibraryBook.finished get() = book.finishedAt != null
@@ -50,7 +72,7 @@ private val LibraryBook.finished get() = book.finishedAt != null
 /** [categories] maps book id to the category ids it's in. */
 fun applyQuery(books: List<LibraryBook>, categories: Map<String, Set<Long>>, q: LibraryQuery): List<LibraryBook> {
     val search = q.search.trim()
-    val byTitle = compareBy<LibraryBook, String>(String.CASE_INSENSITIVE_ORDER) { it.book.title }
+    val byTitle = compareBy<LibraryBook, String>(naturalOrder) { it.book.title }
     return books
         .filter { b ->
             (search.isEmpty() || b.book.title.contains(search, ignoreCase = true) ||
@@ -66,7 +88,8 @@ fun applyQuery(books: List<LibraryBook>, categories: Map<String, Set<Long>>, q: 
                     StatusFilter.UNREAD -> !b.started && !b.finished
                     StatusFilter.FINISHED -> b.finished
                 } &&
-                (q.categoryId == null || q.categoryId in categories[b.book.id].orEmpty())
+                (q.categoryId == null || q.categoryId in categories[b.book.id].orEmpty()) &&
+                (q.folder == null || folderOf(b.book.id) == q.folder)
         }
         .sortedWith(
             when (q.sort) {

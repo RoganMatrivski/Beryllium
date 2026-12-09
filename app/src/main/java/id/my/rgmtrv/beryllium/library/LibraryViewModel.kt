@@ -58,6 +58,9 @@ class LibraryViewModel(application: Application, savedStateHandle: SavedStateHan
     val shown: StateFlow<List<LibraryBook>> = combine(books, bookCategories, _query, ::applyQuery)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val series: StateFlow<List<SeriesEntry>> = books.map(::seriesOf)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val recent: StateFlow<List<LibraryBook>> = books.map { continueReading(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

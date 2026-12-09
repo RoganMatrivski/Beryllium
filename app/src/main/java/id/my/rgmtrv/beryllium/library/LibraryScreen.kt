@@ -74,6 +74,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.ui.semantics.heading
@@ -123,11 +137,24 @@ fun LibraryScreen(
     var showCategoryDialog by remember { mutableStateOf(false) }
     val selecting = selection.isNotEmpty()
     BackHandler(selecting) { viewModel.clearSelection() }
+    BackHandler(!selecting && query.folder != null) { viewModel.updateQuery { it.copy(folder = null) } }
+    val series by viewModel.series.collectAsState()
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
 
     val onTap = { book: LibraryBook ->
         if (selecting) viewModel.toggleSelected(book.book.id) else viewModel.open(book, onOpenBook)
     }
 
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        drawerContent = {
+            SeriesDrawer(series, query.folder) { folder ->
+                viewModel.updateQuery { it.copy(folder = folder) }
+                scope.launch { drawer.close() }
+            }
+        }
+    ) {
     Scaffold(
         topBar = {
             if (selecting) {
@@ -147,8 +174,9 @@ fun LibraryScreen(
                 LibraryBar(
                     sort = query.sort,
                     onSort = { s -> viewModel.updateQuery { it.copy(sort = s) } },
-                    grouped = query.groupByFolder,
-                    onToggleGroup = { viewModel.updateQuery { it.copy(groupByFolder = !it.groupByFolder) } },
+                    title = query.folder ?: "Library",
+                    onMenu = { scope.launch { drawer.open() } },
+                    onShowAll = query.folder?.let { { viewModel.updateQuery { q -> q.copy(folder = null) } } },
                     listView = query.listView,
                     onToggleView = { viewModel.updateQuery { it.copy(listView = !it.listView) } },
                     onSync = viewModel::sync,
@@ -240,29 +268,18 @@ fun LibraryScreen(
                 }
             }
 
-            val sections = if (query.groupByFolder) groupByFolder(shown) else listOf(null to shown)
-            sections.forEach { (folder, books) ->
-                if (query.groupByFolder) {
-                    item(key = "folder:$folder", span = full) {
-                        Text(
-                            "${folder ?: "Other"} (${books.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp, bottom = 4.dp).semantics { heading() }
-                        )
-                    }
-                }
-                items(books, key = { it.book.id }) { book ->
-                    BookTile(
-                        book = book,
-                        selected = book.book.id in selection,
-                        opening = opening == book.book.id,
-                        onClick = { onTap(book) },
-                        onLongClick = { viewModel.toggleSelected(book.book.id) },
-                        row = query.listView
-                    )
-                }
+            items(shown, key = { it.book.id }) { book ->
+                BookTile(
+                    book = book,
+                    selected = book.book.id in selection,
+                    opening = opening == book.book.id,
+                    onClick = { onTap(book) },
+                    onLongClick = { viewModel.toggleSelected(book.book.id) },
+                    row = query.listView
+                )
             }
         }
+    }
     }
 
     if (showCategoryDialog) {
@@ -280,8 +297,9 @@ fun LibraryScreen(
 private fun LibraryBar(
     sort: SortBy,
     onSort: (SortBy) -> Unit,
-    grouped: Boolean,
-    onToggleGroup: () -> Unit,
+    title: String,
+    onMenu: () -> Unit,
+    onShowAll: (() -> Unit)?,
     listView: Boolean,
     onToggleView: () -> Unit,
     onSync: () -> Unit,
@@ -290,8 +308,12 @@ private fun LibraryBar(
 ) {
     var sortMenu by remember { mutableStateOf(false) }
     TopAppBar(
-        title = { Text("Library") },
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = { IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, contentDescription = "Series") } },
         actions = {
+            onShowAll?.let {
+                IconButton(onClick = it) { Icon(Icons.Default.Close, contentDescription = "Show all books") }
+            }
             onDeleteCategory?.let {
                 IconButton(onClick = it) { Icon(Icons.Default.DeleteSweep, contentDescription = "Delete this category") }
             }
@@ -311,12 +333,6 @@ private fun LibraryBar(
                             onClick = { onSort(s); sortMenu = false }
                         )
                     }
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text("Group by folder") },
-                        leadingIcon = { if (grouped) Icon(Icons.Default.DoneAll, contentDescription = null) },
-                        onClick = { onToggleGroup(); sortMenu = false }
-                    )
                 }
             }
             IconButton(onClick = onSync) { Icon(Icons.Default.Sync, contentDescription = "Sync storage") }
@@ -469,6 +485,51 @@ private fun BookCover(book: LibraryBook, selected: Boolean, opening: Boolean, mo
                 )
             }
         }
+}
+
+/** Sidebar: All books, then every series with a filter field, since there can be hundreds. */
+@Composable
+private fun SeriesDrawer(series: List<SeriesEntry>, current: String?, onPick: (String?) -> Unit) {
+    var filter by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val shownSeries = remember(series, filter) { series.filter { it.name.contains(filter.trim(), ignoreCase = true) } }
+    ModalDrawerSheet {
+        NavigationDrawerItem(
+            label = { Text("All books") }, selected = current == null, onClick = { focus.clearFocus(); onPick(null) },
+            icon = { Icon(Icons.AutoMirrored.Filled.LibraryBooks, contentDescription = null) },
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        )
+        Text("Series (${series.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp).semantics { heading() })
+        OutlinedTextField(
+            value = filter, onValueChange = { filter = it }, singleLine = true,
+            placeholder = { Text("Find series") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+        LazyColumn(Modifier.fillMaxWidth()) {
+            items(shownSeries, key = { it.name }) { s ->
+                val state = when { s.finished -> "Finished"; s.started -> "In progress"; else -> "Unread" }
+                NavigationDrawerItem(
+                    label = {
+                        Text(
+                            s.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (s.finished) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else Color.Unspecified
+                        )
+                    },
+                    // A dot marks a series you're partway through.
+                    icon = {
+                        Box(Modifier.size(8.dp).then(
+                            if (s.started && !s.finished) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier
+                        ))
+                    },
+                    badge = { Text("${s.count}") },
+                    selected = s.name == current,
+                    onClick = { focus.clearFocus(); onPick(s.name) },
+                    modifier = Modifier.padding(horizontal = 12.dp).semantics { stateDescription = "$state, ${s.count} books" }
+                )
+            }
+        }
+    }
 }
 
 @Composable
