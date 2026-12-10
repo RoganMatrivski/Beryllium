@@ -1,5 +1,6 @@
 package id.my.rgmtrv.beryllium.reader
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -29,6 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -186,7 +189,6 @@ fun BreakpointSlider(
     thumbSize: Dp = 10.dp,
     segmentGap: Dp = 2.dp,
 ) {
-    // TODO: Remove padding on start and end of segments (this includes the split up inprogress segment too)
     val points = remember(breakpoints) { floatArrayOf(0f, *breakpoints, 1f) }
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 32.dp) {
@@ -210,51 +212,24 @@ fun BreakpointSlider(
                 }
             },
             track = { sliderState ->
-                val progressVal = sliderState.value
-                Row(Modifier.fillMaxWidth()) {
+                val active = MaterialTheme.colorScheme.primary
+                val inactive = MaterialTheme.colorScheme.surfaceVariant
+                Canvas(Modifier.fillMaxWidth().height(trackHeight)) {
+                    val stroke = size.height
+                    val cap = stroke / 2
+                    val gap = segmentGap.toPx() / 2
+                    val thumbX = sliderState.value * size.width
+                    val thumbGap = thumbSize.toPx() / 2 + 2.dp.toPx() + cap
+                    // Round caps draw even a zero-length piece as a dot, so short chapters never vanish.
+                    fun piece(color: Color, from: Float, to: Float) {
+                        if (to >= from) drawLine(color, Offset(from, center.y), Offset(to, center.y), stroke, StrokeCap.Round)
+                    }
                     for (i in 0 until points.size - 1) {
-                        val start = points[i]
-                        val end = points[i + 1]
-                        val size = end - start
-                        
-                        val startPadding = if (i == 0) 0.dp else segmentGap / 2
-                        val endPadding = if (i == points.size - 2) 0.dp else segmentGap / 2
-
-                        val segmentModifier = Modifier
-                            .weight(size)
-                            .height(trackHeight)
-                            .padding(start = startPadding, end = endPadding)
-
-                        when {
-                            progressVal >= end -> Box(
-                                segmentModifier.background(MaterialTheme.colorScheme.primary, CircleShape)
-                            )
-                            progressVal <= start -> Box(
-                                segmentModifier.background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                            )
-                            else -> {
-                                val fraction = (progressVal - start) / size
-                                val activeEndPadding = if (i == points.size - 2) 0.dp else thumbSize / 2 + 2.dp
-                                val inactiveStartPadding = if (i == 0) 0.dp else thumbSize / 2 + 2.dp
-
-                                Row(segmentModifier) {
-                                    Box(
-                                        Modifier
-                                            .weight(fraction)
-                                            .fillMaxHeight()
-                                            .padding(end = activeEndPadding)
-                                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                                    )
-                                    Box(
-                                        Modifier
-                                            .weight(1f - fraction)
-                                            .fillMaxHeight()
-                                            .padding(start = inactiveStartPadding)
-                                            .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                                    )
-                                }
-                            }
-                        }
+                        var l = points[i] * size.width + (if (i == 0) 0f else gap) + cap
+                        var r = points[i + 1] * size.width - (if (i == points.size - 2) 0f else gap) - cap
+                        if (r < l) { l = (l + r) / 2; r = l }
+                        piece(active, l, minOf(r, thumbX - thumbGap))
+                        piece(inactive, maxOf(l, thumbX + thumbGap), r)
                     }
                 }
             }
