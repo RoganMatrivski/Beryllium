@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -59,7 +60,10 @@ class LibraryViewModel(application: Application, savedStateHandle: SavedStateHan
     val shown: StateFlow<List<LibraryBook>> = combine(books, bookCategories, _query, ::applyQuery)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val series: StateFlow<List<SeriesEntry>> = books.map(::seriesOf)
+    /** Series from the source picked in the chips, so the sidebar matches the grid. */
+    val series: StateFlow<List<SeriesEntry>> = combine(books, _query.map { it.source }.distinctUntilChanged()) { bs, src ->
+        seriesOf(bs.filter(src::matches))
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recent: StateFlow<List<LibraryBook>> = books.map { continueReading(it) }

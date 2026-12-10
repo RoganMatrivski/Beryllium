@@ -12,6 +12,12 @@ sealed interface SourceFilter {
     data class Profile(val id: Long) : SourceFilter
 }
 
+fun SourceFilter.matches(b: LibraryBook): Boolean = when (this) {
+    SourceFilter.All -> true
+    SourceFilter.Local -> b.book.profileId == null
+    is SourceFilter.Profile -> b.book.profileId == id
+}
+
 data class LibraryQuery(
     val search: String = "",
     val sort: SortBy = SortBy.RECENT,
@@ -77,11 +83,7 @@ fun applyQuery(books: List<LibraryBook>, categories: Map<String, Set<Long>>, q: 
         .filter { b ->
             (search.isEmpty() || b.book.title.contains(search, ignoreCase = true) ||
                 b.book.author?.contains(search, ignoreCase = true) == true) &&
-                when (val s = q.source) {
-                    SourceFilter.All -> true
-                    SourceFilter.Local -> b.book.profileId == null
-                    is SourceFilter.Profile -> b.book.profileId == s.id
-                } &&
+                q.source.matches(b) &&
                 when (q.status) {
                     StatusFilter.ALL -> true
                     StatusFilter.READING -> b.started && !b.finished

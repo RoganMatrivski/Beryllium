@@ -20,7 +20,8 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -112,29 +113,9 @@ fun ReaderTopAppBar(
                     }
                 },
                 actions = {
-                    if (isBookmarked != null) {
-                        IconButton(onClick = onBookmarkClick) {
-                            Icon(
-                                imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                                contentDescription = if (isBookmarked) "Remove bookmark" else "Add bookmark"
-                            )
-                        }
-                    }
-                    IconButton(onClick = onTocClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.List,
-                            contentDescription = "Contents"
-                        )
-                    }
-                    IconButton(onClick = onSearchOpen) {
-                        Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = "Find in book"
-                        )
-                    }
                     IconButton(onClick = onReaderSettingsClick) {
                         Icon(
-                            imageVector = Icons.Outlined.Edit,
+                            imageVector = Icons.Outlined.Settings,
                             contentDescription = "Reading settings"
                         )
                     }
@@ -147,8 +128,28 @@ fun ReaderTopAppBar(
                             )
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (isBookmarked != null) {
+                                DropdownMenuItem(
+                                    text = { Text(if (isBookmarked) "Remove bookmark" else "Add bookmark") },
+                                    leadingIcon = {
+                                        Icon(if (isBookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, contentDescription = null)
+                                    },
+                                    onClick = { menuOpen = false; onBookmarkClick() }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Contents") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.List, contentDescription = null) },
+                                onClick = { menuOpen = false; onTocClick() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Find in book") },
+                                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                onClick = { menuOpen = false; onSearchOpen() }
+                            )
                             DropdownMenuItem(
                                 text = { Text("Export annotations") },
+                                leadingIcon = { Icon(Icons.Outlined.IosShare, contentDescription = null) },
                                 onClick = { menuOpen = false; onExportClick() }
                             )
                         }

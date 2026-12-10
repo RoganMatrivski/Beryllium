@@ -22,6 +22,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,8 +94,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
+import id.my.rgmtrv.beryllium.components.EndDrawer
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.automirrored.filled.ViewList
@@ -168,10 +168,11 @@ fun LibraryScreen(
         }
     }
 
-    ModalNavigationDrawer(
+    EndDrawer(
         drawerState = drawer,
         drawerContent = {
-            SeriesDrawer(series, query.folder) { folder ->
+            SeriesDrawer(series, query.folder, sourceChoices(profiles.map { it.id to it.name }), query.source,
+                onSource = { src -> viewModel.updateQuery { it.copy(source = src, folder = null) } }) { folder ->
                 viewModel.updateQuery { it.copy(folder = folder) }
                 scope.launch { drawer.close() }
             }
@@ -331,7 +332,6 @@ private fun LibraryBar(
     var sortMenu by remember { mutableStateOf(false) }
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = { IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, contentDescription = "Series") } },
         actions = {
             onShowAll?.let {
                 IconButton(onClick = it) { Icon(Icons.Default.Close, contentDescription = "Show all books") }
@@ -359,6 +359,8 @@ private fun LibraryBar(
             }
             IconButton(onClick = onSync) { Icon(Icons.Default.Sync, contentDescription = "Sync storage") }
             IconButton(onClick = onStorage) { Icon(Icons.Default.Cloud, contentDescription = "Storage") }
+            // Last, next to the sidebar it opens.
+            IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, contentDescription = "Series") }
         }
     )
 }
@@ -411,9 +413,7 @@ private fun Filters(
 
     Column {
         ChipRow {
-            val sources = listOf("All" to SourceFilter.All, "Local" to SourceFilter.Local) +
-                profiles.map { (id, name) -> name to SourceFilter.Profile(id) }
-            sources.forEach { (label, s) ->
+            sourceChoices(profiles).forEach { (label, s) ->
                 FilterChip(selected = query.source == s, onClick = { update { it.copy(source = s) } }, label = { Text(label) })
             }
         }
@@ -514,47 +514,59 @@ private fun BookCover(book: LibraryBook, selected: Boolean, download: DownloadPr
         }
 }
 
+private fun sourceChoices(profiles: List<Pair<Long, String>>): List<Pair<String, SourceFilter>> =
+    listOf("All" to SourceFilter.All, "Local" to SourceFilter.Local) + profiles.map { (id, name) -> name to SourceFilter.Profile(id) }
+
 /** Sidebar: All books, then every series with a filter field, since there can be hundreds. */
 @Composable
-private fun SeriesDrawer(series: List<SeriesEntry>, current: String?, onPick: (String?) -> Unit) {
+private fun ColumnScope.SeriesDrawer(
+    series: List<SeriesEntry>,
+    current: String?,
+    sources: List<Pair<String, SourceFilter>>,
+    source: SourceFilter,
+    onSource: (SourceFilter) -> Unit,
+    onPick: (String?) -> Unit
+) {
     var filter by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     val shownSeries = remember(series, filter) { series.filter { it.name.contains(filter.trim(), ignoreCase = true) } }
-    ModalDrawerSheet {
-        NavigationDrawerItem(
-            label = { Text("All books") }, selected = current == null, onClick = { focus.clearFocus(); onPick(null) },
-            icon = { Icon(Icons.AutoMirrored.Filled.LibraryBooks, contentDescription = null) },
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-        )
-        Text("Series (${series.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp).semantics { heading() })
-        OutlinedTextField(
-            value = filter, onValueChange = { filter = it }, singleLine = true,
-            placeholder = { Text("Find series") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-        LazyColumn(Modifier.fillMaxWidth()) {
-            items(shownSeries, key = { it.name }) { s ->
-                val state = when { s.finished -> "Finished"; s.started -> "In progress"; else -> "Unread" }
-                NavigationDrawerItem(
-                    label = {
-                        Text(
-                            s.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = if (s.finished) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else Color.Unspecified
-                        )
-                    },
-                    // A dot marks a series you're partway through.
-                    icon = {
-                        Box(Modifier.size(8.dp).then(
-                            if (s.started && !s.finished) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier
-                        ))
-                    },
-                    badge = { Text("${s.count}") },
-                    selected = s.name == current,
-                    onClick = { focus.clearFocus(); onPick(s.name) },
-                    modifier = Modifier.padding(horizontal = 12.dp).semantics { stateDescription = "$state, ${s.count} books" }
-                )
-            }
+    NavigationDrawerItem(
+        label = { Text("All books") }, selected = current == null, onClick = { focus.clearFocus(); onPick(null) },
+        icon = { Icon(Icons.AutoMirrored.Filled.LibraryBooks, contentDescription = null) },
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+    )
+    Text("Series (${series.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp).semantics { heading() })
+    // Same chips as the library: the list only shows series from the picked source.
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        sources.forEach { (label, s) -> FilterChip(selected = source == s, onClick = { onSource(s) }, label = { Text(label) }) }
+    }
+    OutlinedTextField(
+        value = filter, onValueChange = { filter = it }, singleLine = true,
+        placeholder = { Text("Find series") },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+    )
+    LazyColumn(Modifier.fillMaxWidth()) {
+        items(shownSeries, key = { it.name }) { s ->
+            val state = when { s.finished -> "Finished"; s.started -> "In progress"; else -> "Unread" }
+            NavigationDrawerItem(
+                label = {
+                    Text(
+                        s.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (s.finished) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else Color.Unspecified
+                    )
+                },
+                // A dot marks a series you're partway through.
+                icon = {
+                    Box(Modifier.size(8.dp).then(
+                        if (s.started && !s.finished) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier
+                    ))
+                },
+                badge = { Text("${s.count}") },
+                selected = s.name == current,
+                onClick = { focus.clearFocus(); onPick(s.name) },
+                modifier = Modifier.padding(horizontal = 12.dp).semantics { stateDescription = "$state, ${s.count} books" }
+            )
         }
     }
 }

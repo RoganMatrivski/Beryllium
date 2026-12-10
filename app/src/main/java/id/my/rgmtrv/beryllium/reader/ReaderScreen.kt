@@ -34,8 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
+import id.my.rgmtrv.beryllium.components.EndDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -434,36 +433,35 @@ fun ReaderContent(
     }
     BackHandler(drawerState.isOpen) { coroutineScope.launch { drawerState.close() } }
 
-    // Swipes stay with the page; the drawer opens from the bars and only swipes shut.
-    ModalNavigationDrawer(
+    // Swipes stay with the page; the drawer opens from the bars or a swipe in from the right edge.
+    EndDrawer(
         drawerState = drawerState,
         gesturesEnabled = drawerState.isOpen,
+        edgeSwipe = true,
         drawerContent = {
-            ModalDrawerSheet {
-                PrimaryTabRow(selectedTabIndex = drawerTab) {
-                    listOf("Contents", "Bookmarks", "Highlights").forEachIndexed { i, label ->
-                        Tab(selected = drawerTab == i, onClick = { drawerTab = i }, text = { Text(label) })
-                    }
+            PrimaryTabRow(selectedTabIndex = drawerTab) {
+                listOf("Contents", "Bookmarks", "Highlights").forEachIndexed { i, label ->
+                    Tab(selected = drawerTab == i, onClick = { drawerTab = i }, text = { Text(label) })
                 }
-                when (drawerTab) {
-                    0 -> TocList(
-                        toc = toc,
-                        currentIndex = currentTocIndex(toc, currentHref),
-                        open = drawerState.targetValue == DrawerValue.Open,
-                        onEntryClick = { entry ->
-                            coroutineScope.launch {
-                                drawerState.close()
-                                barsVisible = false
-                                Url(entry.href)?.let { controller?.go(Link(it)) }
-                            }
+            }
+            when (drawerTab) {
+                0 -> TocList(
+                    toc = toc,
+                    currentIndex = currentTocIndex(toc, currentHref),
+                    open = drawerState.targetValue == DrawerValue.Open,
+                    onEntryClick = { entry ->
+                        coroutineScope.launch {
+                            drawerState.close()
+                            barsVisible = false
+                            Url(entry.href)?.let { controller?.go(Link(it)) }
                         }
-                    )
-                    1 -> AnnotationList(bookmarks, "No bookmarks yet. Tap the bookmark icon to add one.", openAnnotation) {
-                        annotations.delete(it.entity.id)
                     }
-                    else -> AnnotationList(highlights, "No highlights yet. Select text to highlight it.", openAnnotation) {
-                        annotations.delete(it.entity.id)
-                    }
+                )
+                1 -> AnnotationList(bookmarks, "No bookmarks yet. Add one from the ⋮ menu.", openAnnotation) {
+                    annotations.delete(it.entity.id)
+                }
+                else -> AnnotationList(highlights, "No highlights yet. Select text to highlight it.", openAnnotation) {
+                    annotations.delete(it.entity.id)
                 }
             }
         },
