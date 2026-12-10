@@ -94,7 +94,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.NavigationDrawerItem
-import id.my.rgmtrv.beryllium.components.EndDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.automirrored.filled.ViewList
@@ -168,15 +169,15 @@ fun LibraryScreen(
         }
     }
 
-    EndDrawer(
+    ModalNavigationDrawer(
         drawerState = drawer,
-        drawerContent = {
+        drawerContent = { ModalDrawerSheet {
             SeriesDrawer(series, query.folder, sourceChoices(profiles.map { it.id to it.name }), query.source,
                 onSource = { src -> viewModel.updateQuery { it.copy(source = src, folder = null) } }) { folder ->
                 viewModel.updateQuery { it.copy(folder = folder) }
                 scope.launch { drawer.close() }
             }
-        }
+        } }
     ) {
     Scaffold(
         topBar = {
@@ -332,6 +333,7 @@ private fun LibraryBar(
     var sortMenu by remember { mutableStateOf(false) }
     TopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = { IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, contentDescription = "Series") } },
         actions = {
             onShowAll?.let {
                 IconButton(onClick = it) { Icon(Icons.Default.Close, contentDescription = "Show all books") }
@@ -359,8 +361,6 @@ private fun LibraryBar(
             }
             IconButton(onClick = onSync) { Icon(Icons.Default.Sync, contentDescription = "Sync storage") }
             IconButton(onClick = onStorage) { Icon(Icons.Default.Cloud, contentDescription = "Storage") }
-            // Last, next to the sidebar it opens.
-            IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, contentDescription = "Series") }
         }
     )
 }
