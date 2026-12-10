@@ -7,6 +7,7 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.getOrElse
 import org.readium.r2.shared.util.http.DefaultHttpClient
+import org.readium.r2.shared.util.resource.TransformingContainer
 import org.readium.r2.shared.util.toAbsoluteUrl
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
@@ -18,7 +19,7 @@ import org.readium.r2.streamer.parser.DefaultPublicationParser
  *
  * Caller must close() the returned Publication when done with it.
  */
-class PublicationRepository(context: Context) {
+class PublicationRepository(context: Context, private val forReading: Boolean = false) {
 
     private val appContext = context.applicationContext
     private val httpClient = DefaultHttpClient()
@@ -55,7 +56,13 @@ class PublicationRepository(context: Context) {
         val asset = assetRetriever.retrieve(url)
             .getOrElse { return Result.failure(Exception("Could not read file: $it")) }
 
-        val publication = publicationOpener.open(asset, allowUserInteraction = false)
+        // Only the reader gets the ornament script; import and sync read metadata, not pages.
+        // Passed to open(): Readium 3.4's open() shadows the constructor's onCreatePublication, so that one never runs.
+        val publication = publicationOpener.open(
+            asset,
+            allowUserInteraction = false,
+            onCreatePublication = { if (forReading) container = TransformingContainer(container, ::injectOrnamentScript) }
+        )
             .getOrElse {
                 asset.close()
                 return Result.failure(Exception("Could not parse EPUB: $it"))

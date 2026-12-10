@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
+import id.my.rgmtrv.beryllium.epub.ORNAMENT_SCRIPT_ASSET
 import org.readium.r2.navigator.DecorableNavigator
 import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
@@ -91,6 +92,7 @@ fun EpubNavigatorHost(
             listener = listener,
             configuration = EpubNavigatorFragment.Configuration(
                 readiumCssRsProperties = RsProperties(linkColor = Color.Int(linkColor)),
+                servedAssets = listOf(ORNAMENT_SCRIPT_ASSET),
                 selectionActionModeCallback = selectionMenu
             )
         ).instantiate(activity.classLoader, EpubNavigatorFragment::class.java.name) as EpubNavigatorFragment

@@ -72,7 +72,7 @@ class EpubViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow<EpubUiState>(EpubUiState.NoBookPicked)
     val uiState: StateFlow<EpubUiState> = _uiState
 
-    private val publicationRepository = PublicationRepository(application)
+    private val publicationRepository = PublicationRepository(application, forReading = true)
     private val progressStore = ReadingProgressStore(
         AppDatabase.getInstance(application).readingProgressDao()
     )
